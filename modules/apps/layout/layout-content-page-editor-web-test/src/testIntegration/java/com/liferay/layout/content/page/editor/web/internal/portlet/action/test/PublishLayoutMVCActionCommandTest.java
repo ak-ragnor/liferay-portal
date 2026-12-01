@@ -57,6 +57,7 @@ import com.liferay.portal.kernel.portlet.PortletIdCodec;
 import com.liferay.portal.kernel.portlet.PortletPreferencesFactory;
 import com.liferay.portal.kernel.search.Document;
 import com.liferay.portal.kernel.search.Field;
+import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
@@ -67,7 +68,9 @@ import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
@@ -597,6 +600,105 @@ public class PublishLayoutMVCActionCommandTest {
 				JournalContentPortletKeys.JOURNAL_CONTENT, namespace));
 
 		ServiceContextThreadLocal.popServiceContext();
+	}
+
+	@Test
+	@TestInfo("LPP-66760")
+	public void testPublishedLayoutStatusByUser() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		_layout = LayoutTestUtil.addTypeContentLayout(user.getUserId(), _group);
+
+		_draftLayout = _layout.fetchDraftLayout();
+
+		_segmentsExperienceId =
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				_draftLayout.getPlid());
+
+		_addFragmentEntryLinkToLayout(RandomTestUtil.randomString());
+
+		ContentLayoutTestUtil.publishLayout(_draftLayout, _layout);
+
+		Layout layout = _layoutLocalService.getLayout(_layout.getPlid());
+
+		Assert.assertEquals(user.getUserId(), layout.getUserId());
+
+		User publishingUser = TestPropsValues.getUser();
+
+		Assert.assertEquals(
+			publishingUser.getUserId(), layout.getStatusByUserId());
+		Assert.assertEquals(
+			publishingUser.getFullName(), layout.getStatusByUserName());
+	}
+
+	@Test
+	@TestInfo("LPP-66760")
+	public void testPublishedLayoutStatusByUserWithUpdatedEditableValues()
+		throws Exception {
+
+		User user = UserTestUtil.addUser();
+
+		_layout = LayoutTestUtil.addTypeContentLayout(user.getUserId(), _group);
+
+		_draftLayout = _layout.fetchDraftLayout();
+
+		_segmentsExperienceId =
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				_draftLayout.getPlid());
+
+		FragmentEntryLink fragmentEntryLink = _addFragmentEntryLinkToLayout(
+			"<h1 data-lfr-editable-id=\"element-text\" " +
+				"data-lfr-editable-type=\"text\">Heading Example</h1>");
+
+		ContentLayoutTestUtil.publishLayout(_draftLayout, _layout);
+
+		_fragmentEntryLinkLocalService.updateFragmentEntryLink(
+			TestPropsValues.getUserId(),
+			fragmentEntryLink.getFragmentEntryLinkId(),
+			JSONUtil.put(
+				FragmentEntryProcessorConstants.
+					KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR,
+				JSONUtil.put(
+					"element-text",
+					JSONUtil.put("en_US", RandomTestUtil.randomString()))
+			).toString(),
+			false);
+
+		User publishingUser = UserTestUtil.addCompanyAdminUser(
+			_companyLocalService.getCompany(_group.getCompanyId()));
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), publishingUser.getUserId());
+
+		ServiceContextThreadLocal.pushServiceContext(serviceContext);
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				publishingUser,
+				PermissionCheckerFactoryUtil.create(publishingUser))) {
+
+			ReflectionTestUtil.invoke(
+				ContentLayoutTestUtil.getMVCActionCommand(
+					"/layout_content_page_editor/publish_layout"),
+				"_publishLayout",
+				new Class<?>[] {
+					Layout.class, Layout.class, ServiceContext.class, long.class
+				},
+				_layoutLocalService.getLayout(_draftLayout.getPlid()),
+				_layoutLocalService.getLayout(_layout.getPlid()),
+				serviceContext, publishingUser.getUserId());
+		}
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
+
+		Layout layout = _layoutLocalService.getLayout(_layout.getPlid());
+
+		Assert.assertEquals(user.getUserId(), layout.getUserId());
+		Assert.assertEquals(
+			publishingUser.getUserId(), layout.getStatusByUserId());
+		Assert.assertEquals(
+			publishingUser.getFullName(), layout.getStatusByUserName());
 	}
 
 	@Test
