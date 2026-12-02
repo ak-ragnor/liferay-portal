@@ -1287,23 +1287,15 @@ public class JournalArticleStagedModelDataHandlerTest
 	}
 
 	private void _publishArticle(JournalArticle article) throws Exception {
-		initExport();
+		exportStagedModel(article);
 
-		StagedModelDataHandlerUtil.exportStagedModel(
-			portletDataContext, article);
-
-		boolean portletImportInProcess =
-			ExportImportThreadLocal.isPortletImportInProcess();
-
-		try (SafeCloseable safeCloseable = initImportWithSafeCloseable()) {
+		try {
 			ExportImportThreadLocal.setPortletImportInProcess(true);
 
-			StagedModelDataHandlerUtil.importStagedModel(
-				portletDataContext, readExportedStagedModel(article));
+			importStagedModel(article);
 		}
 		finally {
-			ExportImportThreadLocal.setPortletImportInProcess(
-				portletImportInProcess);
+			ExportImportThreadLocal.setPortletImportInProcess(false);
 		}
 	}
 
@@ -1340,9 +1332,6 @@ public class JournalArticleStagedModelDataHandlerTest
 			ServiceContextTestUtil.getServiceContext(
 				stagingGroup.getGroupId()));
 
-		boolean portletStagingInProcess =
-			ExportImportThreadLocal.isPortletStagingInProcess();
-
 		try {
 			ExportImportThreadLocal.setPortletStagingInProcess(true);
 
@@ -1351,8 +1340,7 @@ public class JournalArticleStagedModelDataHandlerTest
 					stagingGroup.getGroupId(), article.getArticleId()));
 		}
 		finally {
-			ExportImportThreadLocal.setPortletStagingInProcess(
-				portletStagingInProcess);
+			ExportImportThreadLocal.setPortletStagingInProcess(false);
 		}
 
 		List<JournalArticle> liveArticles =
@@ -1396,17 +1384,13 @@ public class JournalArticleStagedModelDataHandlerTest
 			article.getArticleId(), latestArticle.getVersion(), null,
 			serviceContext);
 
-		boolean portletStagingInProcess =
-			ExportImportThreadLocal.isPortletStagingInProcess();
-
 		try {
 			ExportImportThreadLocal.setPortletStagingInProcess(true);
 
 			_publishArticle(latestArticle);
 		}
 		finally {
-			ExportImportThreadLocal.setPortletStagingInProcess(
-				portletStagingInProcess);
+			ExportImportThreadLocal.setPortletStagingInProcess(false);
 		}
 
 		JournalArticle liveArticle = _journalArticleLocalService.getArticle(
