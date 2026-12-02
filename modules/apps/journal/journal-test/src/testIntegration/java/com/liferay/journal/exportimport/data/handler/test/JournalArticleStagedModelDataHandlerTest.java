@@ -45,6 +45,7 @@ import com.liferay.journal.service.JournalArticleLocalServiceUtil;
 import com.liferay.journal.service.JournalFolderLocalServiceUtil;
 import com.liferay.journal.service.persistence.JournalArticleResourceUtil;
 import com.liferay.journal.test.util.JournalTestUtil;
+import com.liferay.journal.util.comparator.ArticleVersionComparator;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateEntryTypeConstants;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.model.LayoutPageTemplateStructure;
@@ -53,9 +54,11 @@ import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalServ
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocalService;
 import com.liferay.layout.page.template.test.util.DisplayPageTemplateTestUtil;
 import com.liferay.layout.util.structure.LayoutStructure;
+import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Company;
@@ -69,6 +72,7 @@ import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -81,6 +85,7 @@ import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.TempFileEntryUtil;
+import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -91,6 +96,7 @@ import jakarta.portlet.PortletPreferences;
 import java.io.InputStream;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -798,6 +804,22 @@ public class JournalArticleStagedModelDataHandlerTest
 	}
 
 	@Test
+	@TestInfo("LPD-118779")
+	public void testPublishExpiredArticle() throws Exception {
+		_testPublishExpiredArticle(null);
+		_testPublishExpiredArticle(
+			stagingArticle -> stagingArticle.setExpirationDate(
+				new Date(System.currentTimeMillis() + (Time.DAY * 30))));
+		_testPublishExpiredArticle(
+			stagingArticle -> {
+				stagingArticle.setDisplayDate(
+					new Date(System.currentTimeMillis() + (Time.DAY * 30)));
+				stagingArticle.setStatus(WorkflowConstants.STATUS_SCHEDULED);
+			});
+		_testPublishExpiredArticleWithApprovedVersion();
+	}
+
+	@Test
 	public void testRenameDLFolder() throws Exception {
 		initExport();
 
@@ -1262,6 +1284,137 @@ public class JournalArticleStagedModelDataHandlerTest
 			article.isSmallImage(), importedArticle.isSmallImage());
 		Assert.assertEquals(
 			article.getSmallImageURL(), importedArticle.getSmallImageURL());
+	}
+
+	private void _publishArticle(JournalArticle article) throws Exception {
+		initExport();
+
+		StagedModelDataHandlerUtil.exportStagedModel(
+			portletDataContext, article);
+
+		boolean portletImportInProcess =
+			ExportImportThreadLocal.isPortletImportInProcess();
+
+		try (SafeCloseable safeCloseable = initImportWithSafeCloseable()) {
+			ExportImportThreadLocal.setPortletImportInProcess(true);
+
+			StagedModelDataHandlerUtil.importStagedModel(
+				portletDataContext, readExportedStagedModel(article));
+		}
+		finally {
+			ExportImportThreadLocal.setPortletImportInProcess(
+				portletImportInProcess);
+		}
+	}
+
+	private void _testPublishExpiredArticle(
+			UnsafeConsumer<JournalArticle, Exception> unsafeConsumer)
+		throws Exception {
+
+		JournalArticle article = JournalTestUtil.addArticle(
+			stagingGroup.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		JournalTestUtil.updateArticle(article);
+
+		for (JournalArticle stagingArticle :
+				_journalArticleLocalService.getArticles(
+					stagingGroup.getGroupId(), article.getArticleId(),
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS,
+					ArticleVersionComparator.getInstance(true))) {
+
+			if (unsafeConsumer != null) {
+				unsafeConsumer.accept(stagingArticle);
+
+				stagingArticle =
+					_journalArticleLocalService.updateJournalArticle(
+						stagingArticle);
+			}
+
+			_publishArticle(stagingArticle);
+		}
+
+		_journalArticleLocalService.expireArticle(
+			TestPropsValues.getUserId(), stagingGroup.getGroupId(),
+			article.getArticleId(), null,
+			ServiceContextTestUtil.getServiceContext(
+				stagingGroup.getGroupId()));
+
+		boolean portletStagingInProcess =
+			ExportImportThreadLocal.isPortletStagingInProcess();
+
+		try {
+			ExportImportThreadLocal.setPortletStagingInProcess(true);
+
+			_publishArticle(
+				_journalArticleLocalService.getLatestArticle(
+					stagingGroup.getGroupId(), article.getArticleId()));
+		}
+		finally {
+			ExportImportThreadLocal.setPortletStagingInProcess(
+				portletStagingInProcess);
+		}
+
+		List<JournalArticle> liveArticles =
+			_journalArticleLocalService.getArticles(
+				liveGroup.getGroupId(), article.getArticleId());
+
+		Assert.assertEquals(liveArticles.toString(), 2, liveArticles.size());
+
+		for (JournalArticle liveArticle : liveArticles) {
+			Assert.assertEquals(
+				String.valueOf(liveArticle.getVersion()),
+				WorkflowConstants.STATUS_EXPIRED, liveArticle.getStatus());
+		}
+	}
+
+	private void _testPublishExpiredArticleWithApprovedVersion()
+		throws Exception {
+
+		JournalArticle article = JournalTestUtil.addArticle(
+			stagingGroup.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		JournalArticle approvedArticle = JournalTestUtil.updateArticle(article);
+
+		JournalArticle latestArticle = JournalTestUtil.updateArticle(
+			approvedArticle);
+
+		_publishArticle(article);
+		_publishArticle(approvedArticle);
+		_publishArticle(latestArticle);
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(stagingGroup.getGroupId());
+
+		_journalArticleLocalService.expireArticle(
+			TestPropsValues.getUserId(), stagingGroup.getGroupId(),
+			article.getArticleId(), article.getVersion(), null, serviceContext);
+
+		latestArticle = _journalArticleLocalService.expireArticle(
+			TestPropsValues.getUserId(), stagingGroup.getGroupId(),
+			article.getArticleId(), latestArticle.getVersion(), null,
+			serviceContext);
+
+		boolean portletStagingInProcess =
+			ExportImportThreadLocal.isPortletStagingInProcess();
+
+		try {
+			ExportImportThreadLocal.setPortletStagingInProcess(true);
+
+			_publishArticle(latestArticle);
+		}
+		finally {
+			ExportImportThreadLocal.setPortletStagingInProcess(
+				portletStagingInProcess);
+		}
+
+		JournalArticle liveArticle = _journalArticleLocalService.getArticle(
+			liveGroup.getGroupId(), article.getArticleId(),
+			approvedArticle.getVersion());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, liveArticle.getStatus());
 	}
 
 	private void _validateDDMStructureId(
