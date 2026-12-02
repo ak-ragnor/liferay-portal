@@ -388,6 +388,20 @@ public class JournalArticleStagedModelDataHandler
 		articleElement.addAttribute(
 			"article-resource-uuid", article.getArticleResourceUuid());
 
+		if (article.isExpired()) {
+			JournalArticle latestArticle =
+				_journalArticleLocalService.fetchLatestArticle(
+					article.getResourcePrimKey(),
+					new int[] {
+						WorkflowConstants.STATUS_APPROVED,
+						WorkflowConstants.STATUS_SCHEDULED
+					});
+
+			if (latestArticle == null) {
+				articleElement.addAttribute("expire-all-versions", "true");
+			}
+		}
+
 		if (article.getFolderId() !=
 				JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID) {
 
@@ -1121,6 +1135,13 @@ public class JournalArticleStagedModelDataHandler
 					userId, importedArticle.getGroupId(),
 					importedArticle.getArticleId(),
 					importedArticle.getVersion(), articleURL, serviceContext);
+
+				if (GetterUtil.getBoolean(
+						articleElement.attributeValue("expire-all-versions"))) {
+
+					_expireArticleVersions(
+						importedArticle, articleURL, serviceContext, userId);
+				}
 			}
 
 			serviceContext.setModifiedDate(importedArticle.getModifiedDate());
@@ -1258,6 +1279,25 @@ public class JournalArticleStagedModelDataHandler
 			AssetDisplayPageEntry.class.getName(),
 			FriendlyURLEntry.class.getName(), Layout.class.getName()
 		};
+	}
+
+	private void _expireArticleVersions(
+			JournalArticle article, String articleURL,
+			ServiceContext serviceContext, long userId)
+		throws PortalException {
+
+		for (JournalArticle curArticle :
+				_journalArticleLocalService.getArticles(
+					article.getGroupId(), article.getArticleId())) {
+
+			if (curArticle.isExpired()) {
+				continue;
+			}
+
+			_journalArticleLocalService.expireArticle(
+				userId, curArticle.getGroupId(), curArticle.getArticleId(),
+				curArticle.getVersion(), articleURL, serviceContext);
+		}
 	}
 
 	private void _exportAssetDisplayPage(
