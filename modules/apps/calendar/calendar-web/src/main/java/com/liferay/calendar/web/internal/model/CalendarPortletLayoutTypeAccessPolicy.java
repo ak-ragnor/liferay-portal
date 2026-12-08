@@ -11,7 +11,11 @@ import com.liferay.portal.kernel.model.LayoutTypeAccessPolicy;
 import com.liferay.portal.kernel.model.Portlet;
 import com.liferay.portal.kernel.model.impl.DefaultLayoutTypeAccessPolicyImpl;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.WebKeys;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.osgi.service.component.annotations.Component;
 
@@ -51,6 +55,26 @@ public class CalendarPortletLayoutTypeAccessPolicy
 		PermissionChecker permissionChecker, Layout layout) {
 
 		return false;
+	}
+
+	@Override
+	protected boolean isAccessAllowedToLayoutPortlet(
+		HttpServletRequest httpServletRequest, Layout layout, Portlet portlet) {
+
+		if (StringUtil.equals(
+				portlet.getRootPortletId(), CalendarPortletKeys.CALENDAR)) {
+
+			ThemeDisplay themeDisplay =
+				(ThemeDisplay)httpServletRequest.getAttribute(
+					WebKeys.THEME_DISPLAY);
+
+			if (!themeDisplay.isSignedIn()) {
+				return false;
+			}
+		}
+
+		return super.isAccessAllowedToLayoutPortlet(
+			httpServletRequest, layout, portlet);
 	}
 
 	@Override
