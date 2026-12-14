@@ -14,8 +14,14 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -76,7 +82,6 @@ public class AddDefaultSharedCalendarLayoutPortalInstanceLifecycleListener
 		ServiceContext serviceContext = new ServiceContext();
 
 		serviceContext.setAddGroupPermissions(true);
-		serviceContext.setAddGuestPermissions(true);
 		serviceContext.setAttribute(
 			"layout.instanceable.allowed", Boolean.TRUE);
 		serviceContext.setAttribute("layoutUpdateable", Boolean.FALSE);
@@ -86,11 +91,32 @@ public class AddDefaultSharedCalendarLayoutPortalInstanceLifecycleListener
 
 		serviceContext.setUserId(guestUserId);
 
-		return _layoutLocalService.addLayout(
+		layout = _layoutLocalService.addLayout(
 			null, guestUserId, groupId, privateLayout,
 			LayoutConstants.DEFAULT_PARENT_LAYOUT_ID, "Shared",
 			StringPool.BLANK, StringPool.BLANK, CalendarPortletKeys.CALENDAR,
 			true, "/shared", serviceContext);
+
+		if (privateLayout) {
+			return layout;
+		}
+
+		Role guestRole = _roleLocalService.getRole(
+			companyId, RoleConstants.GUEST);
+		Role userRole = _roleLocalService.getRole(
+			companyId, RoleConstants.USER);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			companyId, Layout.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(layout.getPlid()),
+			HashMapBuilder.put(
+				guestRole.getRoleId(), new String[0]
+			).put(
+				userRole.getRoleId(), new String[] {ActionKeys.VIEW}
+			).build());
+
+		return layout;
 	}
 
 	private void _updateLayout(Layout layout) throws Exception {
@@ -108,6 +134,12 @@ public class AddDefaultSharedCalendarLayoutPortalInstanceLifecycleListener
 
 	@Reference
 	private LayoutLocalService _layoutLocalService;
+
+	@Reference
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Reference
+	private RoleLocalService _roleLocalService;
 
 	@Reference
 	private UserLocalService _userLocalService;
