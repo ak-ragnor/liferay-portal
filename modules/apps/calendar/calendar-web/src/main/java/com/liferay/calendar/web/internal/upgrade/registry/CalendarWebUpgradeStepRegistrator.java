@@ -9,10 +9,13 @@ import com.liferay.calendar.constants.CalendarPortletKeys;
 import com.liferay.calendar.web.internal.upgrade.v1_0_0.UpgradePortletId;
 import com.liferay.calendar.web.internal.upgrade.v1_1_0.UpgradePortalPreferences;
 import com.liferay.calendar.web.internal.upgrade.v1_1_1.UpgradeEventsDisplayPortletId;
+import com.liferay.calendar.web.internal.upgrade.v1_1_3.SharedCalendarLayoutResourcePermissionUpgradeProcess;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
+import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.upgrade.BaseStagingGroupTypeSettingsUpgradeProcess;
 import com.liferay.portal.kernel.upgrade.DummyUpgradeStep;
 import com.liferay.portal.upgrade.registry.UpgradeStepRegistrator;
@@ -55,6 +58,12 @@ public class CalendarWebUpgradeStepRegistrator
 				_companyLocalService, _groupLocalService,
 				CalendarPortletKeys.CALENDAR,
 				CalendarPortletKeys.CALENDAR_ADMIN));
+
+		registry.register(
+			"1.1.2", "1.1.3",
+			new SharedCalendarLayoutResourcePermissionUpgradeProcess(
+				_companyLocalService, _groupLocalService, _layoutLocalService,
+				_resourcePermissionLocalService, _roleLocalService));
 	}
 
 	@Reference
@@ -64,9 +73,15 @@ public class CalendarWebUpgradeStepRegistrator
 	private GroupLocalService _groupLocalService;
 
 	@Reference
+	private LayoutLocalService _layoutLocalService;
+
+	@Reference
 	private PortletPreferencesLocalService _portletPreferencesLocalService;
 
 	@Reference
 	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Reference
+	private RoleLocalService _roleLocalService;
 
 }
