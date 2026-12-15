@@ -20,6 +20,7 @@ import com.liferay.portal.kernel.parsers.bbcode.BBCodeTranslatorUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.HtmlUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -306,7 +307,7 @@ public class MBMessageNotificationTemplateHelper {
 			return _getQuotedMessage(false, userName, quoteMark);
 		}
 
-		return userName + "<br />";
+		return HtmlUtil.escape(userName) + "<br />";
 	}
 
 	private static final String _QUOTE_MARK = StringPool.GREATER_THAN;
