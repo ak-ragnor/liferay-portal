@@ -16,9 +16,13 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
+import com.liferay.portal.kernel.theme.PortletDisplay;
+import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ArrayUtil;
+import com.liferay.portal.kernel.util.Base64;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
@@ -28,13 +32,44 @@ import com.liferay.portal.kernel.util.Validator;
 import jakarta.portlet.PortletPreferences;
 import jakarta.portlet.PortletRequest;
 
+import java.nio.charset.StandardCharsets;
+
+import java.security.Key;
+import java.security.MessageDigest;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * @author Lourdes Fernández Besada
  */
 public class AssetPublisherUtil {
+
+	public static String getAssetEntrySignature(
+			long assetEntryId, ThemeDisplay themeDisplay)
+		throws Exception {
+
+		Company company = themeDisplay.getCompany();
+
+		Key key = company.getKeyObj();
+
+		Mac mac = Mac.getInstance("HmacSHA256");
+
+		mac.init(new SecretKeySpec(key.getEncoded(), "HmacSHA256"));
+
+		PortletDisplay portletDisplay = themeDisplay.getPortletDisplay();
+
+		String data = StringBundler.concat(
+			AssetPublisherUtil.class.getName(), StringPool.POUND,
+			themeDisplay.getPlid(), StringPool.POUND, portletDisplay.getId(),
+			StringPool.POUND, assetEntryId);
+
+		return Base64.encodeToURL(
+			mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
+	}
 
 	public static AssetListEntry getAssetListEntry(
 			boolean checkPermissions, long companyId, long groupId,
@@ -165,6 +200,18 @@ public class AssetPublisherUtil {
 		}
 
 		return redirect + anchor;
+	}
+
+	public static boolean isValidAssetEntrySignature(
+			long assetEntryId, String signature, ThemeDisplay themeDisplay)
+		throws Exception {
+
+		String assetEntrySignature = getAssetEntrySignature(
+			assetEntryId, themeDisplay);
+
+		return MessageDigest.isEqual(
+			assetEntrySignature.getBytes(StandardCharsets.UTF_8),
+			signature.getBytes(StandardCharsets.UTF_8));
 	}
 
 	private static AssetListEntry _fetchAssetListEntryByExternalReferenceCode(

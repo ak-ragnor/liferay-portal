@@ -19,11 +19,13 @@ import com.liferay.asset.kernel.service.persistence.AssetEntryQuery;
 import com.liferay.asset.list.asset.entry.provider.AssetListAssetEntryProvider;
 import com.liferay.asset.list.model.AssetListEntry;
 import com.liferay.asset.publisher.constants.AssetPublisherPortletKeys;
+import com.liferay.asset.publisher.constants.AssetPublisherWebKeys;
 import com.liferay.asset.publisher.util.AssetEntryResult;
 import com.liferay.asset.publisher.util.AssetPublisherHelper;
 import com.liferay.asset.publisher.web.internal.configuration.AssetPublisherSelectionStyleConfigurationUtil;
 import com.liferay.asset.publisher.web.internal.configuration.AssetPublisherWebConfiguration;
 import com.liferay.asset.publisher.web.internal.constants.AssetPublisherSelectionStyleConstants;
+import com.liferay.asset.publisher.web.internal.display.context.AssetPublisherDisplayContext;
 import com.liferay.asset.util.AssetHelper;
 import com.liferay.frontend.js.audiences.DetectedAudienceEntryUtil;
 import com.liferay.info.pagination.InfoPage;
@@ -723,14 +725,34 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 			}
 		).buildPortletURL();
 
+		ThemeDisplay themeDisplay =
+			(ThemeDisplay)liferayPortletRequest.getAttribute(
+				WebKeys.THEME_DISPLAY);
+
+		AssetPublisherDisplayContext assetPublisherDisplayContext =
+			(AssetPublisherDisplayContext)liferayPortletRequest.getAttribute(
+				AssetPublisherWebKeys.ASSET_PUBLISHER_DISPLAY_CONTEXT);
+
+		if ((assetPublisherDisplayContext != null) &&
+			!assetPublisherDisplayContext.isEnablePermissions()) {
+
+			try {
+				baseAssetViewURL.setParameter(
+					"signature",
+					AssetPublisherUtil.getAssetEntrySignature(
+						assetEntry.getEntryId(), themeDisplay));
+			}
+			catch (Exception exception) {
+				if (_log.isDebugEnabled()) {
+					_log.debug(exception);
+				}
+			}
+		}
+
 		String urlTitle = assetRenderer.getUrlTitle(
 			liferayPortletRequest.getLocale());
 
 		if (Validator.isNotNull(urlTitle)) {
-			ThemeDisplay themeDisplay =
-				(ThemeDisplay)liferayPortletRequest.getAttribute(
-					WebKeys.THEME_DISPLAY);
-
 			if (assetRenderer.getGroupId() != themeDisplay.getScopeGroupId()) {
 				baseAssetViewURL.setParameter(
 					"groupId", String.valueOf(assetRenderer.getGroupId()));

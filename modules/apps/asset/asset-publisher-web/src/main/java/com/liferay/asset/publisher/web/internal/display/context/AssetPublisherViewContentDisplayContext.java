@@ -9,6 +9,7 @@ import com.liferay.asset.kernel.AssetRendererFactoryRegistryUtil;
 import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.model.AssetRenderer;
 import com.liferay.asset.kernel.model.AssetRendererFactory;
+import com.liferay.asset.publisher.web.internal.util.AssetPublisherUtil;
 import com.liferay.portal.kernel.exception.NoSuchModelException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -92,14 +93,21 @@ public class AssetPublisherViewContentDisplayContext {
 			return false;
 		}
 
-		if (!_enablePermissions) {
-			return true;
-		}
-
 		try {
-			if (_assetRenderer.hasViewPermission(
-					_themeDisplay.getPermissionChecker()) &&
-				_assetRenderer.isDisplayable()) {
+			if (!_enablePermissions) {
+				if (_assetRenderer.hasViewPermission(
+						_themeDisplay.getPermissionChecker()) ||
+					AssetPublisherUtil.isValidAssetEntrySignature(
+						_assetEntry.getEntryId(),
+						ParamUtil.getString(_renderRequest, "signature"),
+						_themeDisplay)) {
+
+					return true;
+				}
+			}
+			else if (_assetRenderer.hasViewPermission(
+						_themeDisplay.getPermissionChecker()) &&
+					 _assetRenderer.isDisplayable()) {
 
 				return true;
 			}
