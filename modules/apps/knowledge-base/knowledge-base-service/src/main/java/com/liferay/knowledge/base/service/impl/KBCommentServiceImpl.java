@@ -227,8 +227,12 @@ public class KBCommentServiceImpl extends KBCommentServiceBaseImpl {
 		_kbCommentModelResourcePermission.check(
 			getPermissionChecker(), kbCommentId, KBActionKeys.UPDATE);
 
+		KBComment kbComment = kbCommentPersistence.findByPrimaryKey(
+			kbCommentId);
+
 		return kbCommentLocalService.updateKBComment(
-			kbCommentId, classNameId, classPK, content, status, serviceContext);
+			kbCommentId, kbComment.getClassNameId(), kbComment.getClassPK(),
+			content, status, serviceContext);
 	}
 
 	@Override
