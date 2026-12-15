@@ -112,14 +112,39 @@ public interface KBCommentService extends BaseService {
 	 */
 	public String getOSGiServiceIdentifier();
 
+	/**
+	 * Updates the KB comment. The <code>classNameId</code> and
+	 * <code>classPK</code> arguments are ignored.
+	 *
+	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
+	 #updateKBComment(long, String, int, ServiceContext)}
+	 */
+	@Deprecated
 	public KBComment updateKBComment(
 			long kbCommentId, long classNameId, long classPK, String content,
 			int status, ServiceContext serviceContext)
 		throws PortalException;
 
+	/**
+	 * Updates the KB comment. The <code>classNameId</code> and
+	 * <code>classPK</code> arguments are ignored.
+	 *
+	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
+	 #updateKBComment(long, String, ServiceContext)}
+	 */
+	@Deprecated
 	public KBComment updateKBComment(
 			long kbCommentId, long classNameId, long classPK, String content,
 			ServiceContext serviceContext)
+		throws PortalException;
+
+	public KBComment updateKBComment(
+			long kbCommentId, String content, int status,
+			ServiceContext serviceContext)
+		throws PortalException;
+
+	public KBComment updateKBComment(
+			long kbCommentId, String content, ServiceContext serviceContext)
 		throws PortalException;
 
 	public KBComment updateStatus(
@@ -127,4 +152,4 @@ public interface KBCommentService extends BaseService {
 		throws PortalException;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1804174515
+// LIFERAY-SERVICE-BUILDER-HASH:-2058506890

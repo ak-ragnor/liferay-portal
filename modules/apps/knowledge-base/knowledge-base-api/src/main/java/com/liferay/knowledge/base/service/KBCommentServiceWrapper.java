@@ -151,6 +151,14 @@ public class KBCommentServiceWrapper
 		return _kbCommentService.getOSGiServiceIdentifier();
 	}
 
+	/**
+	 * Updates the KB comment. The <code>classNameId</code> and
+	 * <code>classPK</code> arguments are ignored.
+	 *
+	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
+	 #updateKBComment(long, String, int, ServiceContext)}
+	 */
+	@Deprecated
 	@Override
 	public KBComment updateKBComment(
 			long kbCommentId, long classNameId, long classPK, String content,
@@ -162,6 +170,14 @@ public class KBCommentServiceWrapper
 			kbCommentId, classNameId, classPK, content, status, serviceContext);
 	}
 
+	/**
+	 * Updates the KB comment. The <code>classNameId</code> and
+	 * <code>classPK</code> arguments are ignored.
+	 *
+	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
+	 #updateKBComment(long, String, ServiceContext)}
+	 */
+	@Deprecated
 	@Override
 	public KBComment updateKBComment(
 			long kbCommentId, long classNameId, long classPK, String content,
@@ -170,6 +186,26 @@ public class KBCommentServiceWrapper
 
 		return _kbCommentService.updateKBComment(
 			kbCommentId, classNameId, classPK, content, serviceContext);
+	}
+
+	@Override
+	public KBComment updateKBComment(
+			long kbCommentId, String content, int status,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		return _kbCommentService.updateKBComment(
+			kbCommentId, content, status, serviceContext);
+	}
+
+	@Override
+	public KBComment updateKBComment(
+			long kbCommentId, String content,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		return _kbCommentService.updateKBComment(
+			kbCommentId, content, serviceContext);
 	}
 
 	@Override
@@ -195,4 +231,4 @@ public class KBCommentServiceWrapper
 	private KBCommentService _kbCommentService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:448269014
+// LIFERAY-SERVICE-BUILDER-HASH:1698707604

@@ -135,6 +135,14 @@ public class KBCommentServiceUtil {
 		return getService().getOSGiServiceIdentifier();
 	}
 
+	/**
+	 * Updates the KB comment. The <code>classNameId</code> and
+	 * <code>classPK</code> arguments are ignored.
+	 *
+	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
+	 #updateKBComment(long, String, int, ServiceContext)}
+	 */
+	@Deprecated
 	public static KBComment updateKBComment(
 			long kbCommentId, long classNameId, long classPK, String content,
 			int status,
@@ -145,6 +153,14 @@ public class KBCommentServiceUtil {
 			kbCommentId, classNameId, classPK, content, status, serviceContext);
 	}
 
+	/**
+	 * Updates the KB comment. The <code>classNameId</code> and
+	 * <code>classPK</code> arguments are ignored.
+	 *
+	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
+	 #updateKBComment(long, String, ServiceContext)}
+	 */
+	@Deprecated
 	public static KBComment updateKBComment(
 			long kbCommentId, long classNameId, long classPK, String content,
 			com.liferay.portal.kernel.service.ServiceContext serviceContext)
@@ -152,6 +168,24 @@ public class KBCommentServiceUtil {
 
 		return getService().updateKBComment(
 			kbCommentId, classNameId, classPK, content, serviceContext);
+	}
+
+	public static KBComment updateKBComment(
+			long kbCommentId, String content, int status,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws PortalException {
+
+		return getService().updateKBComment(
+			kbCommentId, content, status, serviceContext);
+	}
+
+	public static KBComment updateKBComment(
+			long kbCommentId, String content,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws PortalException {
+
+		return getService().updateKBComment(
+			kbCommentId, content, serviceContext);
 	}
 
 	public static KBComment updateStatus(
@@ -170,4 +204,4 @@ public class KBCommentServiceUtil {
 		new Snapshot<>(KBCommentServiceUtil.class, KBCommentService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1753201113
+// LIFERAY-SERVICE-BUILDER-HASH:-1674630681

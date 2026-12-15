@@ -680,6 +680,89 @@ public class KBCommentServiceHttp {
 		}
 	}
 
+	public static com.liferay.knowledge.base.model.KBComment updateKBComment(
+			HttpPrincipal httpPrincipal, long kbCommentId, String content,
+			int status,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		try {
+			MethodKey methodKey = new MethodKey(
+				KBCommentServiceUtil.class, "updateKBComment",
+				_updateKBCommentParameterTypes15);
+
+			MethodHandler methodHandler = new MethodHandler(
+				methodKey, kbCommentId, content, status, serviceContext);
+
+			Object returnObj = null;
+
+			try {
+				returnObj = TunnelUtil.invoke(httpPrincipal, methodHandler);
+			}
+			catch (Exception exception) {
+				if (exception instanceof
+						com.liferay.portal.kernel.exception.PortalException) {
+
+					throw (com.liferay.portal.kernel.exception.PortalException)
+						exception;
+				}
+
+				throw new com.liferay.portal.kernel.exception.SystemException(
+					exception);
+			}
+
+			return (com.liferay.knowledge.base.model.KBComment)returnObj;
+		}
+		catch (com.liferay.portal.kernel.exception.SystemException
+					systemException) {
+
+			_log.error(systemException, systemException);
+
+			throw systemException;
+		}
+	}
+
+	public static com.liferay.knowledge.base.model.KBComment updateKBComment(
+			HttpPrincipal httpPrincipal, long kbCommentId, String content,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		try {
+			MethodKey methodKey = new MethodKey(
+				KBCommentServiceUtil.class, "updateKBComment",
+				_updateKBCommentParameterTypes16);
+
+			MethodHandler methodHandler = new MethodHandler(
+				methodKey, kbCommentId, content, serviceContext);
+
+			Object returnObj = null;
+
+			try {
+				returnObj = TunnelUtil.invoke(httpPrincipal, methodHandler);
+			}
+			catch (Exception exception) {
+				if (exception instanceof
+						com.liferay.portal.kernel.exception.PortalException) {
+
+					throw (com.liferay.portal.kernel.exception.PortalException)
+						exception;
+				}
+
+				throw new com.liferay.portal.kernel.exception.SystemException(
+					exception);
+			}
+
+			return (com.liferay.knowledge.base.model.KBComment)returnObj;
+		}
+		catch (com.liferay.portal.kernel.exception.SystemException
+					systemException) {
+
+			_log.error(systemException, systemException);
+
+			throw systemException;
+		}
+	}
+
 	public static com.liferay.knowledge.base.model.KBComment updateStatus(
 			HttpPrincipal httpPrincipal, long kbCommentId, int status,
 			com.liferay.portal.kernel.service.ServiceContext serviceContext)
@@ -688,7 +771,7 @@ public class KBCommentServiceHttp {
 		try {
 			MethodKey methodKey = new MethodKey(
 				KBCommentServiceUtil.class, "updateStatus",
-				_updateStatusParameterTypes15);
+				_updateStatusParameterTypes17);
 
 			MethodHandler methodHandler = new MethodHandler(
 				methodKey, kbCommentId, status, serviceContext);
@@ -775,11 +858,21 @@ public class KBCommentServiceHttp {
 			long.class, long.class, long.class, String.class,
 			com.liferay.portal.kernel.service.ServiceContext.class
 		};
-	private static final Class<?>[] _updateStatusParameterTypes15 =
+	private static final Class<?>[] _updateKBCommentParameterTypes15 =
+		new Class[] {
+			long.class, String.class, int.class,
+			com.liferay.portal.kernel.service.ServiceContext.class
+		};
+	private static final Class<?>[] _updateKBCommentParameterTypes16 =
+		new Class[] {
+			long.class, String.class,
+			com.liferay.portal.kernel.service.ServiceContext.class
+		};
+	private static final Class<?>[] _updateStatusParameterTypes17 =
 		new Class[] {
 			long.class, int.class,
 			com.liferay.portal.kernel.service.ServiceContext.class
 		};
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1619588130
+// LIFERAY-SERVICE-BUILDER-HASH:1204508891
