@@ -87,6 +87,42 @@ public class KBCommentServiceTest {
 			_kbCommentLocalService.fetchKBComment(kbComment.getKbCommentId()));
 	}
 
+	@Test
+	@TestInfo("LPD-119361")
+	public void testUpdateKBComment() throws Exception {
+		long classNameId = PortalUtil.getClassNameId(KBArticle.class);
+
+		Group group1 = GroupTestUtil.addGroup();
+
+		KBArticle kbArticle1 = KBTestUtil.addKBArticle(group1.getGroupId());
+
+		User user = UserTestUtil.addUser(group1.getGroupId());
+
+		KBComment kbComment = _kbCommentLocalService.addKBComment(
+			user.getUserId(), classNameId, kbArticle1.getResourcePrimKey(),
+			RandomTestUtil.randomString(),
+			ServiceContextTestUtil.getServiceContext(group1.getGroupId()));
+
+		String content = RandomTestUtil.randomString();
+
+		Group group2 = GroupTestUtil.addGroup();
+
+		KBArticle kbArticle2 = KBTestUtil.addKBArticle(group2.getGroupId());
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			kbComment = _kbCommentService.updateKBComment(
+				kbComment.getKbCommentId(), classNameId,
+				kbArticle2.getResourcePrimKey(), content,
+				ServiceContextTestUtil.getServiceContext(group1.getGroupId()));
+		}
+
+		Assert.assertEquals(
+			kbArticle1.getResourcePrimKey(), kbComment.getClassPK());
+		Assert.assertEquals(content, kbComment.getContent());
+	}
+
 	@Inject
 	private KBCommentLocalService _kbCommentLocalService;
 
