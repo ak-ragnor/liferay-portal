@@ -218,10 +218,44 @@ public class KBCommentServiceImpl extends KBCommentServiceBaseImpl {
 		return 0;
 	}
 
+	/**
+	 * Updates the KB comment. The <code>classNameId</code> and
+	 * <code>classPK</code> arguments are ignored.
+	 *
+	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
+	 *             #updateKBComment(long, String, int, ServiceContext)}
+	 */
+	@Deprecated
 	@Override
 	public KBComment updateKBComment(
 			long kbCommentId, long classNameId, long classPK, String content,
 			int status, ServiceContext serviceContext)
+		throws PortalException {
+
+		return updateKBComment(kbCommentId, content, status, serviceContext);
+	}
+
+	/**
+	 * Updates the KB comment. The <code>classNameId</code> and
+	 * <code>classPK</code> arguments are ignored.
+	 *
+	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
+	 *             #updateKBComment(long, String, ServiceContext)}
+	 */
+	@Deprecated
+	@Override
+	public KBComment updateKBComment(
+			long kbCommentId, long classNameId, long classPK, String content,
+			ServiceContext serviceContext)
+		throws PortalException {
+
+		return updateKBComment(kbCommentId, content, serviceContext);
+	}
+
+	@Override
+	public KBComment updateKBComment(
+			long kbCommentId, String content, int status,
+			ServiceContext serviceContext)
 		throws PortalException {
 
 		_kbCommentModelResourcePermission.check(
@@ -237,16 +271,14 @@ public class KBCommentServiceImpl extends KBCommentServiceBaseImpl {
 
 	@Override
 	public KBComment updateKBComment(
-			long kbCommentId, long classNameId, long classPK, String content,
-			ServiceContext serviceContext)
+			long kbCommentId, String content, ServiceContext serviceContext)
 		throws PortalException {
 
 		KBComment kbComment = kbCommentPersistence.findByPrimaryKey(
 			kbCommentId);
 
 		return updateKBComment(
-			kbCommentId, classNameId, classPK, content, kbComment.getStatus(),
-			serviceContext);
+			kbCommentId, content, kbComment.getStatus(), serviceContext);
 	}
 
 	@Override
