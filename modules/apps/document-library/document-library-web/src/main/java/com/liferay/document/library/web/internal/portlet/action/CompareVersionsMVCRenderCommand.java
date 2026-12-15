@@ -10,14 +10,21 @@ import com.liferay.diff.util.DiffUtil;
 import com.liferay.document.library.constants.DLPortletKeys;
 import com.liferay.document.library.kernel.document.conversion.DocumentConversionUtil;
 import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
+import com.liferay.document.library.kernel.exception.NoSuchFileVersionException;
 import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.document.library.kernel.util.DLUtil;
+import com.liferay.document.library.web.internal.security.permission.resource.DLFileEntryPermission;
 import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCRenderCommand;
+import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.FileVersion;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.util.HtmlUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
@@ -82,14 +89,12 @@ public class CompareVersionsMVCRenderCommand implements MVCRenderCommand {
 		long targetFileVersionId = ParamUtil.getLong(
 			renderRequest, "targetFileVersionId");
 
-		FileVersion sourceFileVersion = _dlAppService.getFileVersion(
-			sourceFileVersionId);
+		FileVersion sourceFileVersion = _getFileVersion(sourceFileVersionId);
 
 		InputStream sourceInputStream = _getFileVersionInputStream(
 			sourceFileVersion);
 
-		FileVersion targetFileVersion = _dlAppService.getFileVersion(
-			targetFileVersionId);
+		FileVersion targetFileVersion = _getFileVersion(targetFileVersionId);
 
 		InputStream targetInputStream = _getFileVersionInputStream(
 			targetFileVersion);
@@ -108,6 +113,35 @@ public class CompareVersionsMVCRenderCommand implements MVCRenderCommand {
 			WebKeys.TARGET_NAME,
 			targetFileVersion.getTitle() + StringPool.SPACE +
 				targetFileVersion.getVersion());
+	}
+
+	private FileVersion _getFileVersion(long fileVersionId)
+		throws PortalException {
+
+		FileVersion fileVersion = _dlAppService.getFileVersion(fileVersionId);
+
+		FileEntry fileEntry = fileVersion.getFileEntry();
+
+		PermissionChecker permissionChecker =
+			PermissionThreadLocal.getPermissionChecker();
+
+		DLFileEntryPermission.check(
+			permissionChecker, fileEntry, ActionKeys.DOWNLOAD);
+
+		if (fileVersion.isApproved() ||
+			(fileVersion.getUserId() == permissionChecker.getUserId()) ||
+			permissionChecker.isContentReviewer(
+				fileVersion.getCompanyId(), fileVersion.getGroupId()) ||
+			DLFileEntryPermission.contains(
+				permissionChecker, fileEntry, ActionKeys.UPDATE)) {
+
+			return fileVersion;
+		}
+
+		throw new NoSuchFileVersionException(
+			StringBundler.concat(
+				"No FileVersion exists with the key {fileVersionId=",
+				fileVersionId, "}"));
 	}
 
 	private InputStream _getFileVersionInputStream(FileVersion fileVersion)
