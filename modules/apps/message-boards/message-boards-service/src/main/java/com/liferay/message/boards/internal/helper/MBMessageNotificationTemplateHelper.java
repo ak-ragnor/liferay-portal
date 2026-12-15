@@ -13,6 +13,7 @@ import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.parsers.bbcode.BBCodeTranslatorUtil;
@@ -141,7 +142,7 @@ public class MBMessageNotificationTemplateHelper {
 					StringBundler.concat(
 						_getMarkupElement(MarkupElement.START_MESSAGE),
 						_getMarkupElement(MarkupElement.START_USER_MESSAGE),
-						_getUserName(message, _getQuote(elementCount)),
+						_getUserName(locale, message, _getQuote(elementCount)),
 						_getMarkupElement(MarkupElement.END),
 						_getMarkupElement(MarkupElement.START_MESSAGE_BODY),
 						messageBodies.get(elementCount),
@@ -206,7 +207,7 @@ public class MBMessageNotificationTemplateHelper {
 					StringBundler.concat(
 						_getMarkupElement(MarkupElement.START_MESSAGE_SIBLING),
 						_getMarkupElement(MarkupElement.START_USER_SIBLING),
-						_getUserName(childMessages.get(i), quoteMark),
+						_getUserName(locale, childMessages.get(i), quoteMark),
 						_getMarkupElement(MarkupElement.END),
 						_getMarkupElement(MarkupElement.START_BODY_SIBLING),
 						childMessageBodies.get(i),
@@ -237,7 +238,7 @@ public class MBMessageNotificationTemplateHelper {
 		return locale -> StringBundler.concat(
 			_getMarkupElement(MarkupElement.START_ROOT),
 			_getMarkupElement(MarkupElement.START_USER_ROOT),
-			_getUserName(rootMessage, _getQuoteMark()),
+			_getUserName(locale, rootMessage, _getQuoteMark()),
 			_getMarkupElement(MarkupElement.END),
 			_getMarkupElement(MarkupElement.START_BODY_ROOT), rootMessageBody,
 			_getMarkupElement(MarkupElement.END),
@@ -292,12 +293,20 @@ public class MBMessageNotificationTemplateHelper {
 		return sb.toString();
 	}
 
-	private String _getUserName(MBMessage message, String quoteMark) {
-		if (!_htmlFormat) {
-			return _getQuotedMessage(false, message.getUserName(), quoteMark);
+	private String _getUserName(
+		Locale locale, MBMessage message, String quoteMark) {
+
+		String userName = message.getUserName();
+
+		if (message.isAnonymous()) {
+			userName = LanguageUtil.get(locale, "anonymous");
 		}
 
-		return message.getUserName() + "<br />";
+		if (!_htmlFormat) {
+			return _getQuotedMessage(false, userName, quoteMark);
+		}
+
+		return userName + "<br />";
 	}
 
 	private static final String _QUOTE_MARK = StringPool.GREATER_THAN;
