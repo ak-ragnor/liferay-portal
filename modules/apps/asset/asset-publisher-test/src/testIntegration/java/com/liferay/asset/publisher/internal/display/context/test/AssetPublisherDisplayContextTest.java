@@ -20,6 +20,7 @@ import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.asset.publisher.constants.AssetPublisherPortletKeys;
 import com.liferay.asset.publisher.constants.AssetPublisherWebKeys;
 import com.liferay.asset.publisher.util.AssetEntryResult;
+import com.liferay.asset.publisher.util.AssetPublisherHelper;
 import com.liferay.audiences.model.AudiencesEntry;
 import com.liferay.audiences.service.AudiencesEntryLocalService;
 import com.liferay.blogs.constants.BlogsPortletKeys;
@@ -67,6 +68,7 @@ import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.PortletDisplay;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -95,6 +97,8 @@ import jakarta.portlet.RenderResponse;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+
+import java.lang.reflect.Constructor;
 
 import java.util.Arrays;
 import java.util.Date;
@@ -256,14 +260,18 @@ public class AssetPublisherDisplayContextTest {
 	public void testGetAssetEntryResultsWithAudienceEntryWhenFeatureFlagIsDisabled()
 		throws Exception {
 
-		AssetEntry assetEntry = _addAssetEntry();
+		AssetEntry assetEntry = _addAssetEntry(
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 
 		AudiencesEntry audiencesEntry = _addAudiencesEntry();
 
 		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
 
 		PortletPreferences portletPreferences = _getPortletPreferences(
-			assetEntry, _addAssetEntry(), audienceEntryERC);
+			assetEntry,
+			_addAssetEntry(
+				ServiceContextTestUtil.getServiceContext(_group.getGroupId())),
+			audienceEntryERC);
 
 		List<AssetEntry> assetEntries = _testGetAssetEntryResults(
 			_getAssetEntryResults(audienceEntryERC, portletPreferences), 1);
@@ -281,8 +289,10 @@ public class AssetPublisherDisplayContextTest {
 	public void testGetAssetEntryResultsWithAudienceEntryWhenFeatureFlagIsEnabled()
 		throws Exception {
 
-		AssetEntry assetEntry1 = _addAssetEntry();
-		AssetEntry assetEntry2 = _addAssetEntry();
+		AssetEntry assetEntry1 = _addAssetEntry(
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+		AssetEntry assetEntry2 = _addAssetEntry(
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 
 		AudiencesEntry audiencesEntry = _addAudiencesEntry();
 
@@ -445,6 +455,53 @@ public class AssetPublisherDisplayContextTest {
 	}
 
 	@Test
+	public void testIsAssetEntryVisible() throws Exception {
+		ConfigurationTestUtil.saveConfiguration(
+			_assetPublisherWebConfiguration,
+			HashMapDictionaryBuilder.<String, Object>put(
+				"permissionCheckingConfigurable", true
+			).put(
+				"searchWithIndex", false
+			).build());
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId());
+
+		serviceContext.setAddGroupPermissions(false);
+		serviceContext.setAddGuestPermissions(false);
+
+		AssetEntry assetEntry1 = _addAssetEntry(serviceContext);
+		AssetEntry assetEntry2 = _addAssetEntry(serviceContext);
+
+		UserTestUtil.setUser(UserTestUtil.addUser());
+
+		PortletPreferences portletPreferences = new PortletPreferencesImpl();
+
+		portletPreferences.setValue("enablePermissions", "false");
+
+		_getAssetPublisherDisplayContext(
+			LayoutTestUtil.addTypePortletLayout(_group), portletPreferences);
+
+		_mockLiferayPortletRenderRequest.setAttribute(
+			JavaConstants.JAKARTA_PORTLET_REQUEST,
+			_mockLiferayPortletRenderRequest);
+		_mockLiferayPortletRenderRequest.setPreferences(portletPreferences);
+
+		MockLiferayPortletURL mockLiferayPortletURL =
+			(MockLiferayPortletURL)_assetPublisherHelper.getBaseAssetViewURL(
+				_mockLiferayPortletRenderRequest,
+				new TestMockLiferayPortletRenderResponse(),
+				assetEntry1.getAssetRenderer(), assetEntry1);
+
+		String signature = mockLiferayPortletURL.getParameter("signature");
+
+		Assert.assertTrue(_isAssetEntryVisible(assetEntry1, signature));
+		Assert.assertFalse(_isAssetEntryVisible(assetEntry2, signature));
+
+		Assert.assertFalse(_isAssetEntryVisible(assetEntry1, StringPool.BLANK));
+	}
+
+	@Test
 	public void testIsEnableSetAsDefaultAssetPublisher() throws Exception {
 		Assert.assertFalse(
 			ReflectionTestUtil.invoke(
@@ -466,17 +523,6 @@ public class AssetPublisherDisplayContextTest {
 				"isEnableSetAsDefaultAssetPublisher", new Class<?>[0]));
 	}
 
-	private AssetEntry _addAssetEntry() throws Exception {
-		BlogsEntry blogsEntry = _blogsEntryLocalService.addEntry(
-			TestPropsValues.getUserId(), RandomTestUtil.randomString(),
-			StringPool.BLANK, StringPool.BLANK, RandomTestUtil.randomString(),
-			1, 1, 1965, 0, 0, true, true, null, StringPool.BLANK, null, null,
-			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
-
-		return _assetEntryLocalService.getEntry(
-			BlogsEntry.class.getName(), blogsEntry.getEntryId());
-	}
-
 	private AssetEntry _addAssetEntry(
 			Date createDate, Date modifiedDate, Date publishedDate,
 			double priority)
@@ -496,6 +542,19 @@ public class AssetPublisherDisplayContextTest {
 		assetEntry.setPriority(priority);
 
 		return _assetEntryLocalService.updateAssetEntry(assetEntry);
+	}
+
+	private AssetEntry _addAssetEntry(ServiceContext serviceContext)
+		throws Exception {
+
+		BlogsEntry blogsEntry = _blogsEntryLocalService.addEntry(
+			TestPropsValues.getUserId(), RandomTestUtil.randomString(),
+			StringPool.BLANK, StringPool.BLANK, RandomTestUtil.randomString(),
+			1, 1, 1965, 0, 0, true, true, null, StringPool.BLANK, null, null,
+			serviceContext);
+
+		return _assetEntryLocalService.getEntry(
+			BlogsEntry.class.getName(), blogsEntry.getEntryId());
 	}
 
 	private AudiencesEntry _addAudiencesEntry() throws Exception {
@@ -715,6 +774,31 @@ public class AssetPublisherDisplayContextTest {
 		return themeDisplay;
 	}
 
+	private boolean _isAssetEntryVisible(
+			AssetEntry assetEntry, String signature)
+		throws Exception {
+
+		_mockLiferayPortletRenderRequest.setParameter(
+			"assetEntryId", String.valueOf(assetEntry.getEntryId()));
+		_mockLiferayPortletRenderRequest.setParameter("signature", signature);
+		_mockLiferayPortletRenderRequest.setParameter("type", "blog");
+
+		Class<?> clazz = _portlet.getClass();
+
+		ClassLoader classLoader = clazz.getClassLoader();
+
+		clazz = classLoader.loadClass(
+			"com.liferay.asset.publisher.web.internal.display.context." +
+				"AssetPublisherViewContentDisplayContext");
+
+		Constructor<?> constructor = clazz.getConstructor(
+			RenderRequest.class, boolean.class);
+
+		return ReflectionTestUtil.invoke(
+			constructor.newInstance(_mockLiferayPortletRenderRequest, false),
+			"isAssetEntryVisible", new Class<?>[0]);
+	}
+
 	private void _setStagedPortlet(String portletId, boolean staged)
 		throws Exception {
 
@@ -821,6 +905,9 @@ public class AssetPublisherDisplayContextTest {
 
 	@Inject
 	private AssetListEntryLocalService _assetListEntryLocalService;
+
+	@Inject
+	private AssetPublisherHelper _assetPublisherHelper;
 
 	@Inject
 	private AssetVocabularyLocalService _assetVocabularyLocalService;

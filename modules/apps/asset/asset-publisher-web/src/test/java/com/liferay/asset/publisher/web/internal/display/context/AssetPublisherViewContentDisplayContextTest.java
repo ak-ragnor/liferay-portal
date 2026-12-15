@@ -9,6 +9,7 @@ import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.model.AssetRenderer;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderRequest;
+import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
@@ -40,14 +41,15 @@ public class AssetPublisherViewContentDisplayContextTest {
 	}
 
 	@Test
-	public void testIsAssetEntryVisible() {
+	public void testIsAssetEntryVisible() throws Exception {
 		Assert.assertFalse(_isAssetEntryVisible("1", false));
 		Assert.assertFalse(_isAssetEntryVisible("2", true));
 		Assert.assertTrue(_isAssetEntryVisible("1", true));
 	}
 
 	private boolean _isAssetEntryVisible(
-		String assetEntryId, boolean workflowAssetPreview) {
+			String assetEntryId, boolean workflowAssetPreview)
+		throws Exception {
 
 		MockLiferayPortletRenderRequest mockLiferayPortletRenderRequest =
 			new MockLiferayPortletRenderRequest();
@@ -57,6 +59,8 @@ public class AssetPublisherViewContentDisplayContextTest {
 				WebKeys.WORKFLOW_ASSET_PREVIEW, Boolean.TRUE);
 		}
 
+		mockLiferayPortletRenderRequest.setAttribute(
+			WebKeys.THEME_DISPLAY, new ThemeDisplay());
 		mockLiferayPortletRenderRequest.setParameter(
 			"assetEntryId", assetEntryId);
 
@@ -82,9 +86,17 @@ public class AssetPublisherViewContentDisplayContextTest {
 		ReflectionTestUtil.setFieldValue(
 			assetPublisherViewContentDisplayContext, "_assetEntry", assetEntry);
 
+		AssetRenderer<?> assetRenderer = Mockito.mock(AssetRenderer.class);
+
+		Mockito.when(
+			assetRenderer.hasViewPermission(Mockito.any())
+		).thenReturn(
+			true
+		);
+
 		ReflectionTestUtil.setFieldValue(
 			assetPublisherViewContentDisplayContext, "_assetRenderer",
-			Mockito.mock(AssetRenderer.class));
+			assetRenderer);
 
 		return assetPublisherViewContentDisplayContext.isAssetEntryVisible();
 	}
