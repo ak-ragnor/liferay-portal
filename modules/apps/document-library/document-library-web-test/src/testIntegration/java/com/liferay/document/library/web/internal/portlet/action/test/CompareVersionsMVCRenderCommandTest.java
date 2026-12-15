@@ -6,14 +6,20 @@
 package com.liferay.document.library.web.internal.portlet.action.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.document.library.kernel.exception.NoSuchFileVersionException;
+import com.liferay.document.library.kernel.model.DLFileEntryConstants;
+import com.liferay.document.library.kernel.model.DLVersionNumberIncrease;
 import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCRenderCommand;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.FileVersion;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
@@ -23,10 +29,12 @@ import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderRequest;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.ContentTypes;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -59,49 +67,14 @@ public class CompareVersionsMVCRenderCommandTest {
 	}
 
 	@Test
-	@TestInfo("LPD-107148")
-	public void testCompareVersionsWhenBothFileVersionsViewable()
-		throws Exception {
-
+	@TestInfo({"LPD-107148", "LPD-119283"})
+	public void testCompareVersions() throws Exception {
 		User user = UserTestUtil.addUser();
 
-		FileEntry fileEntry = _addFileEntry(user.getUserId(), true);
-
-		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
-				user, PermissionCheckerFactoryUtil.create(user))) {
-
-			ReflectionTestUtil.invoke(
-				_compareVersionsMVCRenderCommand, "_compareVersions",
-				new Class<?>[] {RenderRequest.class},
-				_getMockLiferayPortletRenderRequest(
-					fileEntry.getFileVersion(), fileEntry.getFileVersion()));
-		}
-	}
-
-	@Test
-	@TestInfo("LPD-107148")
-	public void testCompareVersionsWhenTargetFileVersionNotViewable()
-		throws Exception {
-
-		User user = UserTestUtil.addUser();
-
-		FileEntry sourceFileEntry = _addFileEntry(user.getUserId(), true);
-
-		FileEntry targetFileEntry = _addFileEntry(
-			TestPropsValues.getUserId(), false);
-
-		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
-				user, PermissionCheckerFactoryUtil.create(user))) {
-
-			Assert.assertThrows(
-				PrincipalException.class,
-				() -> ReflectionTestUtil.invoke(
-					_compareVersionsMVCRenderCommand, "_compareVersions",
-					new Class<?>[] {RenderRequest.class},
-					_getMockLiferayPortletRenderRequest(
-						sourceFileEntry.getFileVersion(),
-						targetFileEntry.getFileVersion())));
-		}
+		_testCompareVersions(user);
+		_testCompareVersionsWhenFileEntryIsNotDownloadable(user);
+		_testCompareVersionsWhenTargetFileVersionIsDraft(user);
+		_testCompareVersionsWhenTargetFileVersionIsNotViewable(user);
 	}
 
 	private FileEntry _addFileEntry(long userId, boolean viewable)
@@ -121,6 +94,22 @@ public class CompareVersionsMVCRenderCommandTest {
 			RandomTestUtil.randomBytes(), null, null, null, serviceContext);
 	}
 
+	private void _compareVersions(
+			FileVersion sourceFileVersion, FileVersion targetFileVersion,
+			User user)
+		throws Exception {
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user, PermissionCheckerFactoryUtil.create(user))) {
+
+			ReflectionTestUtil.invoke(
+				_compareVersionsMVCRenderCommand, "_compareVersions",
+				new Class<?>[] {RenderRequest.class},
+				_getMockLiferayPortletRenderRequest(
+					sourceFileVersion, targetFileVersion));
+		}
+	}
+
 	private MockLiferayPortletRenderRequest _getMockLiferayPortletRenderRequest(
 		FileVersion sourceFileVersion, FileVersion targetFileVersion) {
 
@@ -135,6 +124,80 @@ public class CompareVersionsMVCRenderCommandTest {
 			String.valueOf(targetFileVersion.getFileVersionId()));
 
 		return mockLiferayPortletRenderRequest;
+	}
+
+	private void _testCompareVersions(User user) throws Exception {
+		FileEntry fileEntry = _addFileEntry(user.getUserId(), true);
+
+		_compareVersions(
+			fileEntry.getFileVersion(), fileEntry.getFileVersion(), user);
+	}
+
+	private void _testCompareVersionsWhenFileEntryIsNotDownloadable(User user)
+		throws Exception {
+
+		FileEntry fileEntry = _addFileEntry(TestPropsValues.getUserId(), true);
+
+		FileVersion fileVersion = fileEntry.getFileVersion();
+
+		_compareVersions(fileVersion, fileVersion, user);
+
+		RoleTestUtil.removeResourcePermission(
+			RoleConstants.GUEST, DLFileEntryConstants.getClassName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(fileEntry.getFileEntryId()), ActionKeys.DOWNLOAD);
+
+		Assert.assertThrows(
+			PrincipalException.class,
+			() -> _compareVersions(fileVersion, fileVersion, user));
+	}
+
+	private void _testCompareVersionsWhenTargetFileVersionIsDraft(User user)
+		throws Exception {
+
+		FileEntry fileEntry = _addFileEntry(TestPropsValues.getUserId(), true);
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId());
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		_dlAppLocalService.updateFileEntry(
+			TestPropsValues.getUserId(), fileEntry.getFileEntryId(),
+			RandomTestUtil.randomString(), ContentTypes.TEXT_PLAIN,
+			fileEntry.getTitle(), StringPool.BLANK, StringPool.BLANK,
+			StringPool.BLANK, DLVersionNumberIncrease.MINOR,
+			RandomTestUtil.randomBytes(), null, null, null, serviceContext);
+
+		FileVersion fileVersion = fileEntry.getFileVersion();
+
+		_compareVersions(fileVersion, fileVersion, user);
+
+		FileVersion latestFileVersion = fileEntry.getLatestFileVersion();
+
+		Assert.assertThrows(
+			NoSuchFileVersionException.class,
+			() -> _compareVersions(fileVersion, latestFileVersion, user));
+	}
+
+	private void _testCompareVersionsWhenTargetFileVersionIsNotViewable(
+			User user)
+		throws Exception {
+
+		FileEntry sourceFileEntry = _addFileEntry(user.getUserId(), true);
+
+		FileVersion sourceFileVersion = sourceFileEntry.getFileVersion();
+
+		_compareVersions(sourceFileVersion, sourceFileVersion, user);
+
+		FileEntry targetFileEntry = _addFileEntry(
+			TestPropsValues.getUserId(), false);
+
+		Assert.assertThrows(
+			PrincipalException.class,
+			() -> _compareVersions(
+				sourceFileVersion, targetFileEntry.getFileVersion(), user));
 	}
 
 	@Inject(filter = "mvc.command.name=/document_library/compare_versions")
