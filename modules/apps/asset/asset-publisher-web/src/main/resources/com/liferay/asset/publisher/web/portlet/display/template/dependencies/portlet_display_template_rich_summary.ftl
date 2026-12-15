@@ -145,12 +145,9 @@
 
 <#macro getPrintIcon>
 	<#if getterUtil.getBoolean(enablePrint)>
-		<#assign printURL = renderResponse.createRenderURL() />
+		<#assign printURL = assetPublisherHelper.getBaseAssetViewURL(renderRequest, renderResponse, assetRenderer, entry) />
 
-		${printURL.setParameter("mvcPath", "/view_content.jsp")}
-		${printURL.setParameter("assetEntryId", entry.getEntryId()?string)}
 		${printURL.setParameter("viewMode", "print")}
-		${printURL.setParameter("type", entry.getAssetRendererFactory().getType())}
 		${printURL.setWindowState("pop_up")}
 
 		<#assign title = languageUtil.format(locale, "print-x", entryTitle, false) />

@@ -342,16 +342,10 @@ boolean viewMode = Objects.equals(ParamUtil.getString(PortalUtil.getOriginalServ
 						<c:otherwise>
 
 							<%
-							String printPageURL = PortletURLBuilder.createRenderURL(
-								renderResponse
-							).setMVCPath(
-								"/view_content.jsp"
-							).setParameter(
-								"assetEntryId", assetEntry.getEntryId()
+							String printPageURL = PortletURLBuilder.create(
+								assetPublisherHelper.getBaseAssetViewURL(liferayPortletRequest, liferayPortletResponse, assetRenderer, assetEntry)
 							).setParameter(
 								"languageId", LanguageUtil.getLanguageId(request)
-							).setParameter(
-								"type", assetRendererFactory.getType()
 							).setParameter(
 								"viewMode", Constants.PRINT
 							).setWindowState(
