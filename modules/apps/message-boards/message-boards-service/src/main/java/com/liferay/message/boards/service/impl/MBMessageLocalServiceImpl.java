@@ -159,6 +159,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 import net.htmlparser.jericho.Source;
 import net.htmlparser.jericho.StartTag;
@@ -2071,8 +2072,10 @@ public class MBMessageLocalServiceImpl extends MBMessageLocalServiceBaseImpl {
 			String messageBody, String messageSubject,
 			String messageSubjectPrefix, String inReplyTo, String fromName,
 			String fromAddress, String replyToAddress, String emailAddress,
-			String fullName, String messageParentMessageContent,
-			String messageSiblingMessagesContent, String rootMessageBody,
+			String fullName,
+			Function<Locale, String> messageParentMessageContentFunction,
+			Function<Locale, String> messageSiblingMessagesContentFunction,
+			Function<Locale, String> rootMessageBodyFunction,
 			LocalizedValuesMap subjectLocalizedValuesMap,
 			LocalizedValuesMap bodyLocalizedValuesMap,
 			ServiceContext serviceContext)
@@ -2087,12 +2090,17 @@ public class MBMessageLocalServiceImpl extends MBMessageLocalServiceBaseImpl {
 		subscriptionSender.setClassPK(message.getMessageId());
 		subscriptionSender.setContextAttribute(
 			"[$MESSAGE_BODY$]", messageBody, false);
-		subscriptionSender.setContextAttribute(
-			"[$MESSAGE_PARENT$]", messageParentMessageContent, false);
-		subscriptionSender.setContextAttribute(
-			"[$MESSAGE_SIBLINGS$]", messageSiblingMessagesContent, false);
-		subscriptionSender.setContextAttribute(
-			"[$ROOT_MESSAGE_BODY$]", rootMessageBody, false);
+		subscriptionSender.setLocalizedContextAttribute(
+			"[$MESSAGE_PARENT$]",
+			new EscapableLocalizableFunction(
+				messageParentMessageContentFunction, false));
+		subscriptionSender.setLocalizedContextAttribute(
+			"[$MESSAGE_SIBLINGS$]",
+			new EscapableLocalizableFunction(
+				messageSiblingMessagesContentFunction, false));
+		subscriptionSender.setLocalizedContextAttribute(
+			"[$ROOT_MESSAGE_BODY$]",
+			new EscapableLocalizableFunction(rootMessageBodyFunction, false));
 
 		long groupId = message.getGroupId();
 
@@ -2446,8 +2454,10 @@ public class MBMessageLocalServiceImpl extends MBMessageLocalServiceBaseImpl {
 		String inReplyTo = null;
 		String messageSubject = message.getSubject();
 		String messageSubjectPrefix = StringPool.BLANK;
-		String messageParentMessageContent = StringPool.BLANK;
-		String messageSiblingMessagesContent = StringPool.BLANK;
+		Function<Locale, String> messageParentMessageContentFunction =
+			locale -> StringPool.BLANK;
+		Function<Locale, String> messageSiblingMessagesContentFunction =
+			locale -> StringPool.BLANK;
 
 		if (message.getParentMessageId() !=
 				MBMessageConstants.DEFAULT_PARENT_MESSAGE_ID) {
@@ -2472,24 +2482,24 @@ public class MBMessageLocalServiceImpl extends MBMessageLocalServiceBaseImpl {
 					messageSubjectPrefix.length());
 			}
 
-			messageParentMessageContent =
+			messageParentMessageContentFunction =
 				mbMessageNotificationTemplateHelper.
 					renderMessageParentMessageContent(parentMessage);
-			messageSiblingMessagesContent =
+			messageSiblingMessagesContentFunction =
 				mbMessageNotificationTemplateHelper.
 					renderMessageSiblingMessagesContent(message);
 		}
 
-		String rootMessageBody =
+		Function<Locale, String> rootMessageBodyFunction =
 			mbMessageNotificationTemplateHelper.renderRootMessage(message);
 
 		SubscriptionSender subscriptionSender = _getSubscriptionSender(
 			userId, category, message, messageURL, entryTitle, htmlFormat,
 			messageBody, messageSubject, messageSubjectPrefix, inReplyTo,
 			fromName, fromAddress, replyToAddress, emailAddress, fullName,
-			messageParentMessageContent, messageSiblingMessagesContent,
-			rootMessageBody, subjectLocalizedValuesMap, bodyLocalizedValuesMap,
-			serviceContext);
+			messageParentMessageContentFunction,
+			messageSiblingMessagesContentFunction, rootMessageBodyFunction,
+			subjectLocalizedValuesMap, bodyLocalizedValuesMap, serviceContext);
 
 		subscriptionSender.addAssetEntryPersistedSubscribers(
 			MBMessage.class.getName(), message.getMessageId());
@@ -2518,10 +2528,10 @@ public class MBMessageLocalServiceImpl extends MBMessageLocalServiceBaseImpl {
 						htmlFormat, messageBody, messageSubject,
 						messageSubjectPrefix, inReplyTo, fromName, fromAddress,
 						replyToAddress, emailAddress, fullName,
-						messageParentMessageContent,
-						messageSiblingMessagesContent, rootMessageBody,
-						subjectLocalizedValuesMap, bodyLocalizedValuesMap,
-						serviceContext);
+						messageParentMessageContentFunction,
+						messageSiblingMessagesContentFunction,
+						rootMessageBodyFunction, subjectLocalizedValuesMap,
+						bodyLocalizedValuesMap, serviceContext);
 
 				sourceMailingListSubscriptionSender.setBulk(false);
 
