@@ -26,6 +26,9 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.portlet.RequestBackedPortletURLFactory;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermissionRegistryUtil;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
@@ -88,6 +91,31 @@ public class ObjectEntryLaunchEntryManager implements LaunchEntryManager {
 				serviceContext.getUserId(), classPK, version,
 				(Map<String, Serializable>)properties.get("properties"),
 				serviceContext));
+	}
+
+	@Override
+	public void checkPermission(
+			PermissionChecker permissionChecker, long classPK, String actionId)
+		throws PortalException {
+
+		ObjectEntry objectEntry = _objectEntryLocalService.getObjectEntry(
+			classPK);
+
+		if (objectEntry.getObjectDefinitionId() !=
+				_objectDefinition.getObjectDefinitionId()) {
+
+			throw new NoSuchObjectEntryException(
+				StringBundler.concat(
+					"No object entry exists with the key {objectEntryId=",
+					classPK, ", objectDefinitionId=",
+					_objectDefinition.getObjectDefinitionId(), "}"));
+		}
+
+		ModelResourcePermission<ObjectEntry> modelResourcePermission =
+			ModelResourcePermissionRegistryUtil.getModelResourcePermission(
+				_objectDefinition.getClassName());
+
+		modelResourcePermission.check(permissionChecker, objectEntry, actionId);
 	}
 
 	@Override

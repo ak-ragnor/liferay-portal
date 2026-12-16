@@ -21,6 +21,8 @@ import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.portlet.RequestBackedPortletURLFactory;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.util.GetterUtil;
@@ -69,6 +71,15 @@ public class JournalArticleLaunchEntryManager implements LaunchEntryManager {
 				journalArticle.getDescriptionMap(), journalArticle.getContent(),
 				journalArticle.getDDMStructureId(),
 				journalArticle.getDDMTemplateKey(), serviceContext));
+	}
+
+	@Override
+	public void checkPermission(
+			PermissionChecker permissionChecker, long classPK, String actionId)
+		throws PortalException {
+
+		_journalArticleModelResourcePermission.check(
+			permissionChecker, classPK, actionId);
 	}
 
 	@Override
@@ -343,6 +354,12 @@ public class JournalArticleLaunchEntryManager implements LaunchEntryManager {
 
 	@Reference
 	private JournalArticleLocalService _journalArticleLocalService;
+
+	@Reference(
+		target = "(model.class.name=com.liferay.journal.model.JournalArticle)"
+	)
+	private ModelResourcePermission<JournalArticle>
+		_journalArticleModelResourcePermission;
 
 	@Reference
 	private JournalArticleResourceLocalService

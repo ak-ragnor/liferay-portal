@@ -9,6 +9,7 @@ import com.liferay.item.selector.ItemSelectorCriterion;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.portlet.RequestBackedPortletURLFactory;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 
 import java.io.Serializable;
 
@@ -27,6 +28,10 @@ import org.osgi.annotation.versioning.ProviderType;
 public interface LaunchEntryManager {
 
 	public Draft addDraft(long classPK, long launchSetId, String versionKey)
+		throws PortalException;
+
+	public void checkPermission(
+			PermissionChecker permissionChecker, long classPK, String actionId)
 		throws PortalException;
 
 	public void deleteDraft(long classPK, long draftId) throws PortalException;
