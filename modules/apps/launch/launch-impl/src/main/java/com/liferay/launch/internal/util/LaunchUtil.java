@@ -14,6 +14,12 @@ import com.liferay.petra.sql.dsl.expression.Predicate;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
+import com.liferay.portal.kernel.util.MapUtil;
+
+import java.io.Serializable;
+
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * @author Carlos Correa
@@ -57,6 +63,38 @@ public class LaunchUtil {
 				companyGroup.getGroupId(), null, objectDefinition, predicate);
 
 		if (objectEntriesCount > 0) {
+			return true;
+		}
+
+		return false;
+	}
+
+	public static boolean isItemChanged(
+		Map<String, Serializable> originalValues,
+		Map<String, Serializable> values) {
+
+		if ((MapUtil.getLong(originalValues, "classPK") != MapUtil.getLong(
+				values, "classPK")) ||
+			!Objects.equals(
+				MapUtil.getString(originalValues, "className"),
+				MapUtil.getString(values, "className"))) {
+
+			return true;
+		}
+
+		return false;
+	}
+
+	public static boolean isLaunchSetChanged(
+		Map<String, Serializable> originalValues,
+		Map<String, Serializable> values) {
+
+		long launchSetId = MapUtil.getLong(
+			values, "r_launchSetToLaunchEntries_l_launchSetId");
+
+		if (launchSetId != MapUtil.getLong(
+				originalValues, "r_launchSetToLaunchEntries_l_launchSetId")) {
+
 			return true;
 		}
 
