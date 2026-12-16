@@ -33,12 +33,14 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.BaseModelListener;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.ModelListener;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.scheduler.SchedulerEngineHelper;
 import com.liferay.portal.kernel.scheduler.SchedulerException;
 import com.liferay.portal.kernel.scheduler.StorageType;
 import com.liferay.portal.kernel.scheduler.messaging.SchedulerResponse;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
@@ -146,7 +148,7 @@ public class LaunchSetPublisherTest {
 	}
 
 	@Test
-	@TestInfo("LPD-117789")
+	@TestInfo({"LPD-117789", "LPD-121683"})
 	public void testPublish() throws Throwable {
 		_testPublishWithConcurrentlyPublishedLaunchSet();
 		_testPublishWithDeletedLaunchSet();
@@ -160,6 +162,7 @@ public class LaunchSetPublisherTest {
 		_testPublishWithPublishedLaunchSet();
 		_testPublishWithUnscheduledLaunchSet();
 		_testPublishWithUnstorableLaunchSetErrors();
+		_testPublishWithUserWithoutItemUpdatePermission();
 		_testPublishWithUserWithoutUpdatePermission();
 	}
 
@@ -240,7 +243,8 @@ public class LaunchSetPublisherTest {
 	}
 
 	private ObjectEntry _addObjectEntry(
-			String objectDefinitionName, Map<String, Serializable> values)
+			String objectDefinitionName, long userId,
+			Map<String, Serializable> values)
 		throws Exception {
 
 		ObjectDefinition objectDefinition =
@@ -249,15 +253,22 @@ public class LaunchSetPublisherTest {
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
-				TestPropsValues.getGroupId(), TestPropsValues.getUserId());
+				TestPropsValues.getGroupId(), userId);
 
 		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
 		return _objectEntryLocalService.addObjectEntry(
-			0, TestPropsValues.getUserId(),
-			objectDefinition.getObjectDefinitionId(), 0,
+			0, userId, objectDefinition.getObjectDefinitionId(), 0,
 			LocaleUtil.toLanguageId(LocaleUtil.getSiteDefault()), values,
 			serviceContext);
+	}
+
+	private ObjectEntry _addObjectEntry(
+			String objectDefinitionName, Map<String, Serializable> values)
+		throws Exception {
+
+		return _addObjectEntry(
+			objectDefinitionName, TestPropsValues.getUserId(), values);
 	}
 
 	private void _assertBackgroundTaskStatuses(
@@ -1356,6 +1367,65 @@ public class LaunchSetPublisherTest {
 
 		Assert.assertEquals(
 			WorkflowConstants.STATUS_DRAFT, launchSetObjectEntry.getStatus());
+	}
+
+	private void _testPublishWithUserWithoutItemUpdatePermission()
+		throws Exception {
+
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		ObjectEntry launchSetObjectEntry = _addLaunchSetObjectEntry();
+
+		long launchSetId = launchSetObjectEntry.getObjectEntryId();
+
+		User user = UserTestUtil.addUser();
+
+		ObjectEntry launchEntryObjectEntry = _addObjectEntry(
+			"LaunchEntry", user.getUserId(),
+			HashMapBuilder.<String, Serializable>put(
+				"baseVersionKey", String.valueOf(journalArticle.getVersion())
+			).put(
+				"className", JournalArticle.class.getName()
+			).put(
+				"classPK", journalArticle.getResourcePrimKey()
+			).put(
+				"r_launchSetToLaunchEntries_l_launchSetId", launchSetId
+			).build());
+
+		long draftId = MapUtil.getLong(
+			_getValues(launchEntryObjectEntry), "draftId");
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				_BACKGROUND_TASK_EXECUTOR_CLASS_NAME, LoggerTestUtil.WARN)) {
+
+			_launchSetPublisher.publish(launchSetId, user.getUserId());
+
+			PrincipalException.MustHavePermission mustHavePermission =
+				new PrincipalException.MustHavePermission(
+					user.getUserId(), JournalArticle.class.getName(),
+					journalArticle.getResourcePrimKey(), ActionKeys.UPDATE);
+
+			_assertLogEntries(
+				PrincipalException.MustHavePermission.class,
+				mustHavePermission.getMessage(), launchEntryObjectEntry,
+				launchSetId, logCapture);
+		}
+
+		_assertBackgroundTaskStatuses(
+			launchSetId, BackgroundTaskConstants.STATUS_FAILED);
+
+		JournalArticle latestArticle =
+			_journalArticleLocalService.getLatestArticle(
+				journalArticle.getResourcePrimKey());
+
+		Assert.assertEquals(
+			journalArticle.getVersion(), latestArticle.getVersion(), 0);
+
+		Assert.assertEquals(
+			draftId,
+			MapUtil.getLong(_getValues(launchEntryObjectEntry), "draftId"));
 	}
 
 	private void _testPublishWithUserWithoutUpdatePermission()
