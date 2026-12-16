@@ -7,15 +7,22 @@ package com.liferay.launch.internal.model.listener;
 
 import com.liferay.launch.entry.manager.LaunchEntryManager;
 import com.liferay.launch.entry.manager.LaunchEntryManagerRegistry;
+import com.liferay.launch.internal.util.LaunchUtil;
+import com.liferay.object.exception.ObjectValidationRuleEngineException;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.listener.RelevantObjectEntryModelListener;
+import com.liferay.object.service.ObjectDefinitionLocalService;
+import com.liferay.object.validation.rule.ObjectValidationRuleResult;
 import com.liferay.portal.kernel.exception.ModelListenerException;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.BaseModelListener;
+import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 
 import java.io.Serializable;
 
+import java.util.Collections;
 import java.util.Map;
 
 import org.osgi.service.component.annotations.Component;
@@ -52,10 +59,35 @@ public class LaunchEntryRelevantObjectEntryModelListener
 	}
 
 	@Override
+	public void onBeforeCreate(ObjectEntry objectEntry)
+		throws ModelListenerException {
+
+		_validateDuplicateLaunchEntry(objectEntry);
+	}
+
+	@Override
 	public void onBeforeRemove(ObjectEntry objectEntry)
 		throws ModelListenerException {
 
 		_deleteDraft(objectEntry.getValues());
+	}
+
+	@Override
+	public void onBeforeUpdate(
+			ObjectEntry originalObjectEntry, ObjectEntry objectEntry)
+		throws ModelListenerException {
+
+		Map<String, Serializable> originalValues =
+			originalObjectEntry.getValues();
+		Map<String, Serializable> values = objectEntry.getValues();
+
+		if (!LaunchUtil.isItemChanged(originalValues, values) &&
+			!LaunchUtil.isLaunchSetChanged(originalValues, values)) {
+
+			return;
+		}
+
+		_validateDuplicateLaunchEntry(objectEntry);
 	}
 
 	private void _deleteDraft(Map<String, Serializable> values)
@@ -80,7 +112,49 @@ public class LaunchEntryRelevantObjectEntryModelListener
 		}
 	}
 
+	private void _validateDuplicateLaunchEntry(ObjectEntry objectEntry)
+		throws ModelListenerException {
+
+		Map<String, Serializable> values = objectEntry.getValues();
+
+		long launchSetId = MapUtil.getLong(
+			values, "r_launchSetToLaunchEntries_l_launchSetId");
+
+		if (launchSetId == 0) {
+			return;
+		}
+
+		try {
+			if (!LaunchUtil.hasDuplicateLaunchEntry(
+					MapUtil.getString(values, "className"),
+					MapUtil.getLong(values, "classPK"), launchSetId,
+					_objectDefinitionLocalService.getObjectDefinition(
+						objectEntry.getObjectDefinitionId()),
+					objectEntry.getObjectEntryId())) {
+
+				return;
+			}
+
+			throw new ObjectValidationRuleEngineException(
+				Collections.singletonList(
+					new ObjectValidationRuleResult(
+						_language.get(
+							LocaleUtil.getMostRelevantLocale(),
+							"this-item-is-already-in-the-launch"),
+						"LAUNCH_ENTRY_DUPLICATE")));
+		}
+		catch (PortalException portalException) {
+			throw new ModelListenerException(portalException);
+		}
+	}
+
+	@Reference
+	private Language _language;
+
 	@Reference
 	private LaunchEntryManagerRegistry _launchEntryManagerRegistry;
+
+	@Reference
+	private ObjectDefinitionLocalService _objectDefinitionLocalService;
 
 }
