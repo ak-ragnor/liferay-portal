@@ -5,9 +5,15 @@
 
 package com.liferay.launch.internal.util;
 
+import com.liferay.object.model.ObjectDefinition;
+import com.liferay.object.model.ObjectEntryTable;
+import com.liferay.object.service.ObjectEntryLocalServiceUtil;
 import com.liferay.object.service.ObjectFieldLocalServiceUtil;
 import com.liferay.petra.sql.dsl.Column;
 import com.liferay.petra.sql.dsl.expression.Predicate;
+import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
 
 /**
  * @author Carlos Correa
@@ -22,6 +28,39 @@ public class LaunchUtil {
 				objectDefinitionId, fieldName);
 
 		return column.eq(value);
+	}
+
+	public static boolean hasDuplicateLaunchEntry(
+			String className, long classPK, long launchSetId,
+			ObjectDefinition objectDefinition, long objectEntryId)
+		throws PortalException {
+
+		long objectDefinitionId = objectDefinition.getObjectDefinitionId();
+
+		Predicate predicate = ObjectEntryTable.INSTANCE.objectEntryId.neq(
+			objectEntryId);
+
+		predicate = predicate.and(
+			getEqualsPredicate("className", objectDefinitionId, className));
+		predicate = predicate.and(
+			getEqualsPredicate("classPK", objectDefinitionId, classPK));
+		predicate = predicate.and(
+			getEqualsPredicate(
+				"r_launchSetToLaunchEntries_l_launchSetId", objectDefinitionId,
+				launchSetId));
+
+		Group companyGroup = GroupLocalServiceUtil.getCompanyGroup(
+			objectDefinition.getCompanyId());
+
+		long objectEntriesCount =
+			ObjectEntryLocalServiceUtil.getObjectEntriesCount(
+				companyGroup.getGroupId(), null, objectDefinition, predicate);
+
+		if (objectEntriesCount > 0) {
+			return true;
+		}
+
+		return false;
 	}
 
 }
