@@ -21,6 +21,7 @@ import com.liferay.portal.kernel.exception.ModelListenerException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -44,6 +45,7 @@ import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.function.ThrowingRunnable;
 import org.junit.runner.RunWith;
 
 /**
@@ -180,6 +182,21 @@ public class LaunchEntryRelevantObjectEntryModelListenerTest {
 	}
 
 	@Test
+	@TestInfo("LPD-119916")
+	public void testOnBeforeCreate() throws Exception {
+		ObjectEntry launchEntryObjectEntry = _addLaunchEntryObjectEntry(
+			JournalArticle.class.getName(),
+			_journalArticle.getResourcePrimKey());
+
+		_assertDuplicateLaunchEntry(
+			() -> _addLaunchEntryObjectEntry(
+				JournalArticle.class.getName(),
+				_journalArticle.getResourcePrimKey(),
+				_getLaunchSetId(launchEntryObjectEntry),
+				WorkflowConstants.ACTION_SAVE_DRAFT));
+	}
+
+	@Test
 	public void testOnBeforeRemove() throws Exception {
 		ObjectEntry launchEntryObjectEntry1 = _addLaunchEntryObjectEntry(
 			JournalArticle.class.getName(),
@@ -204,18 +221,50 @@ public class LaunchEntryRelevantObjectEntryModelListenerTest {
 				_journalArticle.getResourcePrimKey(), draftId2));
 	}
 
+	@Test
+	@TestInfo("LPD-119916")
+	public void testOnBeforeUpdate() throws Exception {
+		ObjectEntry launchEntryObjectEntry1 = _addLaunchEntryObjectEntry(
+			JournalArticle.class.getName(),
+			_journalArticle.getResourcePrimKey());
+
+		ObjectEntry launchSetObjectEntry = _addLaunchSetObjectEntry();
+
+		ObjectEntry launchEntryObjectEntry2 = _addLaunchEntryObjectEntry(
+			JournalArticle.class.getName(),
+			_journalArticle.getResourcePrimKey(),
+			launchSetObjectEntry.getObjectEntryId(),
+			WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		long draftId = _getDraftId(launchEntryObjectEntry2);
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId());
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		_assertDuplicateLaunchEntry(
+			() -> _objectEntryLocalService.partialUpdateObjectEntry(
+				TestPropsValues.getUserId(),
+				launchEntryObjectEntry2.getObjectEntryId(),
+				launchEntryObjectEntry2.getObjectEntryFolderId(),
+				HashMapBuilder.<String, Serializable>put(
+					"r_launchSetToLaunchEntries_l_launchSetId",
+					_getLaunchSetId(launchEntryObjectEntry1)
+				).build(),
+				serviceContext));
+
+		Assert.assertEquals(draftId, _getDraftId(launchEntryObjectEntry2));
+
+		_getDraft(draftId);
+	}
+
 	private ObjectEntry _addLaunchEntryObjectEntry(
 			String className, long classPK)
 		throws Exception {
 
-		ObjectEntry launchSetObjectEntry = _addObjectEntry(
-			"LaunchSet",
-			HashMapBuilder.<String, Serializable>put(
-				"description", RandomTestUtil.randomString()
-			).put(
-				"name", RandomTestUtil.randomString()
-			).build(),
-			WorkflowConstants.ACTION_SAVE_DRAFT);
+		ObjectEntry launchSetObjectEntry = _addLaunchSetObjectEntry();
 
 		return _addLaunchEntryObjectEntry(
 			className, classPK, launchSetObjectEntry.getObjectEntryId());
@@ -223,6 +272,15 @@ public class LaunchEntryRelevantObjectEntryModelListenerTest {
 
 	private ObjectEntry _addLaunchEntryObjectEntry(
 			String className, long classPK, long launchSetId)
+		throws Exception {
+
+		return _addLaunchEntryObjectEntry(
+			className, classPK, launchSetId, WorkflowConstants.ACTION_PUBLISH);
+	}
+
+	private ObjectEntry _addLaunchEntryObjectEntry(
+			String className, long classPK, long launchSetId,
+			int workflowAction)
 		throws Exception {
 
 		return _addObjectEntry(
@@ -236,7 +294,18 @@ public class LaunchEntryRelevantObjectEntryModelListenerTest {
 			).put(
 				"r_launchSetToLaunchEntries_l_launchSetId", launchSetId
 			).build(),
-			WorkflowConstants.ACTION_PUBLISH);
+			workflowAction);
+	}
+
+	private ObjectEntry _addLaunchSetObjectEntry() throws Exception {
+		return _addObjectEntry(
+			"LaunchSet",
+			HashMapBuilder.<String, Serializable>put(
+				"description", RandomTestUtil.randomString()
+			).put(
+				"name", RandomTestUtil.randomString()
+			).build(),
+			WorkflowConstants.ACTION_SAVE_DRAFT);
 	}
 
 	private ObjectEntry _addObjectEntry(
@@ -259,6 +328,17 @@ public class LaunchEntryRelevantObjectEntryModelListenerTest {
 			objectDefinition.getObjectDefinitionId(), 0,
 			LocaleUtil.toLanguageId(LocaleUtil.getSiteDefault()), values,
 			serviceContext);
+	}
+
+	private void _assertDuplicateLaunchEntry(
+		ThrowingRunnable throwingRunnable) {
+
+		ModelListenerException modelListenerException = Assert.assertThrows(
+			ModelListenerException.class, throwingRunnable);
+
+		Assert.assertTrue(
+			modelListenerException.getCause() instanceof
+				ObjectValidationRuleEngineException);
 	}
 
 	private LaunchEntryManager.Draft _getDraft(long draftId) throws Exception {
@@ -291,6 +371,12 @@ public class LaunchEntryRelevantObjectEntryModelListenerTest {
 	private LaunchEntryManager _getLaunchEntryManager() {
 		return _launchEntryManagerRegistry.getLaunchEntryManager(
 			JournalArticle.class.getName());
+	}
+
+	private long _getLaunchSetId(ObjectEntry objectEntry) {
+		return MapUtil.getLong(
+			objectEntry.getValues(),
+			"r_launchSetToLaunchEntries_l_launchSetId");
 	}
 
 	private Group _group;
