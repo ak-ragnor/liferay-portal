@@ -27,6 +27,7 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactory;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
@@ -300,9 +301,14 @@ public class LaunchSetPublishBackgroundTaskExecutor
 				"No launch entry manager exists for " + className);
 		}
 
+		long classPK = MapUtil.getLong(values, "classPK");
+
+		launchEntryManager.checkPermission(
+			PermissionThreadLocal.getPermissionChecker(), classPK,
+			ActionKeys.UPDATE);
+
 		LaunchEntryManager.Version version = launchEntryManager.publishDraft(
-			MapUtil.getLong(values, "classPK"),
-			MapUtil.getLong(values, "draftId"));
+			classPK, MapUtil.getLong(values, "draftId"));
 
 		values.put("draftId", 0L);
 		values.put("versionKey", version.getVersionKey());
