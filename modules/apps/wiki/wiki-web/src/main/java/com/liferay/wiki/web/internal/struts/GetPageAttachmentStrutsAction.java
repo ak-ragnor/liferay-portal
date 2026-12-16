@@ -11,6 +11,7 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.servlet.HttpHeaders;
 import com.liferay.portal.kernel.servlet.ServletResponseUtil;
 import com.liferay.portal.kernel.struts.StrutsAction;
 import com.liferay.portal.kernel.util.ParamUtil;
@@ -109,10 +110,20 @@ public class GetPageAttachmentStrutsAction implements StrutsAction {
 			fileName = _trashHelper.getOriginalTitle(fileEntry.getTitle());
 		}
 
+		String contentType = fileEntry.getMimeType();
+
+		String contentDispositionType = null;
+
+		if (ServletResponseUtil.isBrowserExecutableContentType(
+				contentType, fileName)) {
+
+			contentDispositionType = HttpHeaders.CONTENT_DISPOSITION_ATTACHMENT;
+		}
+
 		ServletResponseUtil.sendFile(
 			httpServletRequest, httpServletResponse, fileName,
-			fileEntry.getContentStream(), fileEntry.getSize(),
-			fileEntry.getMimeType());
+			fileEntry.getContentStream(), fileEntry.getSize(), contentType,
+			contentDispositionType);
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(
