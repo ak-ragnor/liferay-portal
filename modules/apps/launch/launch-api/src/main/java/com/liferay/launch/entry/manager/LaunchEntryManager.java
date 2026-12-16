@@ -60,6 +60,12 @@ public interface LaunchEntryManager {
 
 	public List<Version> getVersions(long classPK);
 
+	public default Draft moveDraft(long classPK, long draftId, long launchSetId)
+		throws PortalException {
+
+		return fetchDraft(classPK, draftId);
+	}
+
 	public Version publishDraft(long classPK, long draftId)
 		throws PortalException;
 

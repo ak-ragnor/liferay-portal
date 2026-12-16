@@ -78,16 +78,7 @@ public class LayoutLaunchEntryManager implements LaunchEntryManager {
 					", versionKey=", versionKey, "}"));
 		}
 
-		Layout launchSetDraftLayout = _layoutLocalService.fetchDraftLayout(
-			classPK, launchSetId);
-
-		if (launchSetDraftLayout == null) {
-			launchSetDraftLayout = _addLaunchSetDraftLayout(
-				baseLayout, launchSetId,
-				_layoutLocalService.getLayout(classPK));
-		}
-
-		return _toDraft(_copyLayoutContent(baseLayout, launchSetDraftLayout));
+		return _addDraft(baseLayout, classPK, launchSetId);
 	}
 
 	@Override
@@ -252,6 +243,20 @@ public class LayoutLaunchEntryManager implements LaunchEntryManager {
 	}
 
 	@Override
+	public Draft moveDraft(long classPK, long draftId, long launchSetId)
+		throws PortalException {
+
+		Layout launchSetDraftLayout = _fetchLaunchSetDraftLayout(
+			classPK, draftId);
+
+		if (launchSetDraftLayout == null) {
+			return null;
+		}
+
+		return _addDraft(launchSetDraftLayout, classPK, launchSetId);
+	}
+
+	@Override
 	public Version publishDraft(long classPK, long draftId)
 		throws PortalException {
 
@@ -278,6 +283,21 @@ public class LayoutLaunchEntryManager implements LaunchEntryManager {
 		_layoutLocalService.deleteLayout(launchSetDraftLayout);
 
 		return _toVersion(_publishLayout(draftLayout, layout));
+	}
+
+	private Draft _addDraft(Layout baseLayout, long classPK, long launchSetId)
+		throws PortalException {
+
+		Layout launchSetDraftLayout = _layoutLocalService.fetchDraftLayout(
+			classPK, launchSetId);
+
+		if (launchSetDraftLayout == null) {
+			launchSetDraftLayout = _addLaunchSetDraftLayout(
+				baseLayout, launchSetId,
+				_layoutLocalService.getLayout(classPK));
+		}
+
+		return _toDraft(_copyLayoutContent(baseLayout, launchSetDraftLayout));
 	}
 
 	private Layout _addLaunchSetDraftLayout(
