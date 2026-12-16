@@ -17,6 +17,11 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.portlet.RequestBackedPortletURLFactoryUtil;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
+import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
@@ -25,6 +30,7 @@ import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -118,6 +124,25 @@ public abstract class BaseLaunchEntryManagerTestCase<T> {
 			() -> launchEntryManager.addDraft(
 				classPK, RandomTestUtil.randomLong(),
 				String.valueOf(draft1.getDraftId())));
+	}
+
+	@Test
+	public void testCheckPermission() throws Exception {
+		long classPK = addEntry();
+
+		LaunchEntryManager launchEntryManager = getLaunchEntryManager();
+
+		launchEntryManager.checkPermission(
+			PermissionThreadLocal.getPermissionChecker(), classPK,
+			ActionKeys.UPDATE);
+
+		PermissionChecker permissionChecker =
+			PermissionCheckerFactoryUtil.create(UserTestUtil.addUser());
+
+		Assert.assertThrows(
+			PrincipalException.class,
+			() -> launchEntryManager.checkPermission(
+				permissionChecker, classPK, ActionKeys.UPDATE));
 	}
 
 	@Test
@@ -338,6 +363,24 @@ public abstract class BaseLaunchEntryManagerTestCase<T> {
 				launchEntryManager.addDraft(
 					classPK, RandomTestUtil.randomLong(), versionKey));
 		}
+	}
+
+	@Test
+	public void testMoveDraft() throws Exception {
+		long classPK = addEntry();
+
+		LaunchEntryManager.Draft draft1 = addDraft(classPK);
+
+		T value = createValue();
+
+		updateDraft(draft1, value);
+
+		LaunchEntryManager launchEntryManager = getLaunchEntryManager();
+
+		LaunchEntryManager.Draft draft2 = launchEntryManager.moveDraft(
+			classPK, draft1.getDraftId(), RandomTestUtil.randomLong());
+
+		Assert.assertEquals(value, _getDraftValue(classPK, draft2));
 	}
 
 	@Test

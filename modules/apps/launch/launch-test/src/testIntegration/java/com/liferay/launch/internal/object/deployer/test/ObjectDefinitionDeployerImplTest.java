@@ -10,6 +10,7 @@ import com.liferay.item.selector.criteria.info.item.criterion.InfoItemItemSelect
 import com.liferay.launch.entry.manager.LaunchEntryManager;
 import com.liferay.launch.entry.manager.LaunchEntryManagerRegistry;
 import com.liferay.object.constants.ObjectDefinitionConstants;
+import com.liferay.object.exception.NoSuchObjectEntryException;
 import com.liferay.object.field.builder.TextObjectFieldBuilder;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
@@ -18,12 +19,18 @@ import com.liferay.object.test.util.ObjectEntryTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
+import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -53,7 +60,7 @@ public class ObjectDefinitionDeployerImplTest {
 			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@Test
-	@TestInfo("LPD-110889")
+	@TestInfo({"LPD-110889", "LPD-119916"})
 	public void testDeploy() throws Exception {
 		_objectDefinition1 = _publishObjectDefinition(false);
 
@@ -91,6 +98,12 @@ public class ObjectDefinitionDeployerImplTest {
 		Assert.assertNull(
 			launchEntryManager.fetchItem(objectEntry1.getObjectEntryId()));
 
+		Assert.assertThrows(
+			NoSuchObjectEntryException.class,
+			() -> launchEntryManager.checkPermission(
+				PermissionThreadLocal.getPermissionChecker(),
+				objectEntry1.getObjectEntryId(), ActionKeys.UPDATE));
+
 		Group companyGroup = _groupLocalService.getCompanyGroup(
 			TestPropsValues.getCompanyId());
 
@@ -101,6 +114,19 @@ public class ObjectDefinitionDeployerImplTest {
 			objectEntry2.getObjectEntryId());
 
 		Assert.assertEquals(companyGroup.getGroupId(), item.getGroupId());
+
+		launchEntryManager.checkPermission(
+			PermissionThreadLocal.getPermissionChecker(),
+			objectEntry2.getObjectEntryId(), ActionKeys.UPDATE);
+
+		PermissionChecker permissionChecker =
+			PermissionCheckerFactoryUtil.create(UserTestUtil.addUser());
+
+		Assert.assertThrows(
+			PrincipalException.class,
+			() -> launchEntryManager.checkPermission(
+				permissionChecker, objectEntry2.getObjectEntryId(),
+				ActionKeys.UPDATE));
 
 		List<LaunchEntryManager> launchEntryManagers =
 			_launchEntryManagerRegistry.getLaunchEntryManagers();
