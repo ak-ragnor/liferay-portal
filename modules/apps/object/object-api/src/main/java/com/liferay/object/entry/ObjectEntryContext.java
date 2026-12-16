@@ -7,6 +7,7 @@ package com.liferay.object.entry;
 
 import java.io.Serializable;
 
+import java.util.Collections;
 import java.util.Map;
 
 /**
@@ -18,8 +19,20 @@ public class ObjectEntryContext {
 		long groupId, long objectDefinitionId, long userId,
 		Map<String, Serializable> values) {
 
+		this(
+			groupId, objectDefinitionId, 0, Collections.emptyMap(), userId,
+			values);
+	}
+
+	public ObjectEntryContext(
+		long groupId, long objectDefinitionId, long objectEntryId,
+		Map<String, Serializable> originalValues, long userId,
+		Map<String, Serializable> values) {
+
 		_groupId = groupId;
 		_objectDefinitionId = objectDefinitionId;
+		_objectEntryId = objectEntryId;
+		_originalValues = originalValues;
 		_userId = userId;
 		_values = values;
 	}
@@ -30,6 +43,14 @@ public class ObjectEntryContext {
 
 	public long getObjectDefinitionId() {
 		return _objectDefinitionId;
+	}
+
+	public long getObjectEntryId() {
+		return _objectEntryId;
+	}
+
+	public Map<String, Serializable> getOriginalValues() {
+		return _originalValues;
 	}
 
 	public long getUserId() {
@@ -58,6 +79,8 @@ public class ObjectEntryContext {
 
 	private long _groupId;
 	private long _objectDefinitionId;
+	private final long _objectEntryId;
+	private final Map<String, Serializable> _originalValues;
 	private long _userId;
 	private Map<String, Serializable> _values;
 

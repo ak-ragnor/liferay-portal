@@ -460,7 +460,9 @@ public class ObjectEntryLocalServiceImpl
 
 		_fillDefaultValue(defaultLanguageId, groupId, objectDefinition, values);
 
-		_contributeValues(groupId, objectDefinition, userId, values);
+		_contributeValues(
+			groupId, objectDefinition, 0, Collections.emptyMap(), userId,
+			values);
 
 		Map<ObjectField, Set<DLFileEntry>> dlFileEntriesMap = new HashMap<>();
 		long objectEntryId = counterLocalService.increment();
@@ -3984,7 +3986,8 @@ public class ObjectEntryLocalServiceImpl
 	}
 
 	private void _contributeValues(
-		long groupId, ObjectDefinition objectDefinition, long userId,
+		long groupId, ObjectDefinition objectDefinition, long objectEntryId,
+		Map<String, Serializable> originalValues, long userId,
 		Map<String, Serializable> values) {
 
 		for (ObjectEntryValuesContributor objectEntryValuesContributor :
@@ -4016,8 +4019,8 @@ public class ObjectEntryLocalServiceImpl
 
 			objectEntryValuesContributor.contribute(
 				new ObjectEntryContext(
-					groupId, objectDefinition.getObjectDefinitionId(), userId,
-					values));
+					groupId, objectDefinition.getObjectDefinitionId(),
+					objectEntryId, originalValues, userId, values));
 		}
 	}
 
@@ -8712,7 +8715,8 @@ public class ObjectEntryLocalServiceImpl
 		}
 
 		_contributeValues(
-			objectEntry.getGroupId(), objectDefinition, userId, values);
+			objectEntry.getGroupId(), objectDefinition, objectEntryId,
+			objectEntry.getValues(), userId, values);
 
 		if (objectEntry.isTypeDraft()) {
 			serviceContext = (ServiceContext)serviceContext.clone();
