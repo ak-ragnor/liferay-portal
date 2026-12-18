@@ -8,10 +8,15 @@ package com.liferay.wiki.service.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.TestInfo;
@@ -31,9 +36,13 @@ import com.liferay.rss.util.RSSUtil;
 import com.liferay.wiki.constants.WikiPageConstants;
 import com.liferay.wiki.model.WikiNode;
 import com.liferay.wiki.model.WikiPage;
+import com.liferay.wiki.service.WikiNodeLocalService;
 import com.liferay.wiki.service.WikiPageLocalService;
 import com.liferay.wiki.service.WikiPageService;
 import com.liferay.wiki.test.util.WikiTestUtil;
+
+import java.util.Collections;
+import java.util.List;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -166,6 +175,53 @@ public class WikiPageServiceTest {
 				_node.getNodeId(), parentPage.getTitle()));
 
 		_testDeletePageAttachments();
+	}
+
+	@Test
+	@TestInfo("LPD-120753")
+	public void testGetOrphans() throws Exception {
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId());
+
+		serviceContext.setAddGroupPermissions(false);
+		serviceContext.setAddGuestPermissions(false);
+
+		WikiNode node = _wikiNodeLocalService.addNode(
+			null, TestPropsValues.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), serviceContext);
+
+		WikiPage page = WikiTestUtil.addPage(
+			_group.getGroupId(), node.getNodeId(), true);
+
+		_user = UserTestUtil.addUser();
+
+		_userLocalService.addGroupUser(_group.getGroupId(), _user);
+
+		WikiNode forgedNode = (WikiNode)node.clone();
+
+		forgedNode.setUserId(_user.getUserId());
+
+		PrincipalException.MustHavePermission mustHavePermission =
+			Assert.assertThrows(
+				PrincipalException.MustHavePermission.class,
+				() -> _getOrphans(forgedNode));
+
+		Assert.assertArrayEquals(
+			new String[] {ActionKeys.VIEW}, mustHavePermission.actionId);
+		Assert.assertEquals(node.getNodeId(), mustHavePermission.resourceId);
+		Assert.assertEquals(
+			WikiNode.class.getName(), mustHavePermission.resourceName);
+
+		Role role = _roleLocalService.getRole(
+			node.getCompanyId(), RoleConstants.SITE_MEMBER);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			node.getCompanyId(), WikiNode.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(node.getNodeId()), role.getRoleId(),
+			new String[] {ActionKeys.VIEW});
+
+		Assert.assertEquals(Collections.singletonList(page), _getOrphans(node));
 	}
 
 	@Test
@@ -363,6 +419,14 @@ public class WikiPageServiceTest {
 		}
 	}
 
+	private List<WikiPage> _getOrphans(WikiNode node) throws Exception {
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				_user, PermissionCheckerFactoryUtil.create(_user))) {
+
+			return _wikiPageService.getOrphans(node);
+		}
+	}
+
 	private String _getPagesRSS(String title) throws Exception {
 		return _wikiPageService.getPagesRSS(
 			_node.getNodeId(), title, 20, RSSUtil.RSS, RSSUtil.VERSION_DEFAULT,
@@ -454,6 +518,12 @@ public class WikiPageServiceTest {
 
 	private WikiNode _node;
 
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
+
 	@DeleteAfterTestRun
 	private Group _templateGroup;
 
@@ -462,6 +532,9 @@ public class WikiPageServiceTest {
 
 	@Inject
 	private UserLocalService _userLocalService;
+
+	@Inject
+	private WikiNodeLocalService _wikiNodeLocalService;
 
 	@Inject
 	private WikiPageLocalService _wikiPageLocalService;
