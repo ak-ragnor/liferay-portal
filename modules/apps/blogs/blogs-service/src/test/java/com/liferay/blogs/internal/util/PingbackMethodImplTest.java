@@ -286,6 +286,48 @@ public class PingbackMethodImplTest {
 	}
 
 	@Test
+	public void testExecuteWithSourceURIReplacedDuringValidation()
+		throws Exception {
+
+		URI sourceURI = new URI(_SOURCE_URI);
+
+		PingbackMethodImpl pingbackMethodImpl = _getPingbackMethodImpl();
+
+		Mockito.doAnswer(
+			invocation -> {
+				InetAddress localAddress = _localAddresses[0];
+
+				pingbackMethodImpl.setArguments(
+					new Object[] {
+						"http://" + localAddress.getHostAddress(),
+						"http://" + _TARGET_URI
+					});
+
+				return InetAddress.getByAddress(new byte[] {1, 2, 3, 4});
+			}
+		).when(
+			_inetAddressLookup
+		).getInetAddressByName(
+			sourceURI.getHost()
+		);
+
+		pingbackMethodImpl.setArguments(
+			new Object[] {_SOURCE_URI, "http://" + _TARGET_URI});
+
+		pingbackMethodImpl.execute(_COMPANY_ID);
+
+		_verifySuccess();
+
+		Mockito.verify(
+			_http
+		).URLtoString(
+			_getOptions(_SOURCE_URI)
+		);
+
+		Mockito.verifyNoMoreInteractions(_http);
+	}
+
+	@Test
 	public void testExecuteWithSuccess() throws Exception {
 		execute();
 
