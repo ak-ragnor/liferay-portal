@@ -27,10 +27,11 @@ public class JournalArticleTermsOfUseDisplayContext {
 
 		_journalServiceConfiguration = journalServiceConfiguration;
 
+		_companyId = themeDisplay.getCompanyId();
+
 		_settings = FallbackKeysSettingsUtil.getSettings(
 			new CompanyServiceSettingsLocator(
-				themeDisplay.getCompanyId(),
-				JournalServiceConfiguration.class.getName()));
+				_companyId, JournalServiceConfiguration.class.getName()));
 	}
 
 	public JournalArticle getJournalArticle() {
@@ -44,8 +45,17 @@ public class JournalArticleTermsOfUseDisplayContext {
 			return null;
 		}
 
-		return JournalArticleLocalServiceUtil.fetchArticle(
-			termsOfUseJournalArticleGroupId, termsOfUseJournalArticleId);
+		JournalArticle journalArticle =
+			JournalArticleLocalServiceUtil.fetchArticle(
+				termsOfUseJournalArticleGroupId, termsOfUseJournalArticleId);
+
+		if ((journalArticle == null) ||
+			(journalArticle.getCompanyId() != _companyId)) {
+
+			return null;
+		}
+
+		return journalArticle;
 	}
 
 	public long getTermsOfUseJournalArticleGroupId() {
@@ -80,6 +90,7 @@ public class JournalArticleTermsOfUseDisplayContext {
 		_TERMS_OF_USE_JOURNAL_ARTICLE_ID_CONFIGURATION_PROPERTY =
 			"terms.of.use.journal.article.id";
 
+	private final long _companyId;
 	private final JournalServiceConfiguration _journalServiceConfiguration;
 	private final Settings _settings;
 
