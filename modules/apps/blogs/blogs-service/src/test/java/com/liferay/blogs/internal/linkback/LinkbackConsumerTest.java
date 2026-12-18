@@ -6,6 +6,7 @@
 package com.liferay.blogs.internal.linkback;
 
 import com.liferay.blogs.linkback.LinkbackConsumer;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.comment.CommentManager;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -43,6 +44,13 @@ public class LinkbackConsumerTest {
 		ReflectionTestUtil.setFieldValue(
 			_linkbackConsumer, "_commentManager", _commentManager);
 		ReflectionTestUtil.setFieldValue(_linkbackConsumer, "_http", _http);
+
+		_inetAddressUtilMockedStatic.when(
+			() -> InetAddressUtil.getInetAddressByName(Mockito.anyString())
+		).thenAnswer(
+			invocation -> InetAddress.getByName(
+				invocation.getArgument(0, String.class))
+		);
 	}
 
 	@After
@@ -54,7 +62,8 @@ public class LinkbackConsumerTest {
 	public void testDeleteCommentIfBlogEntryURLNotInReferrer()
 		throws Exception {
 
-		String url = "http://" + RandomTestUtil.randomString();
+		String url = StringBundler.concat(
+			"http://", _PUBLIC_HOST, "/", RandomTestUtil.randomString());
 
 		Mockito.when(
 			_http.URLtoString(_matchOptions(url))
@@ -84,7 +93,8 @@ public class LinkbackConsumerTest {
 
 	@Test
 	public void testDeleteCommentIfReferrerIsUnreachable() throws Exception {
-		String url = "http://" + RandomTestUtil.randomString();
+		String url = StringBundler.concat(
+			"http://", _PUBLIC_HOST, "/", RandomTestUtil.randomString());
 
 		Mockito.doThrow(
 			IOException.class
@@ -116,14 +126,9 @@ public class LinkbackConsumerTest {
 
 	@Test
 	public void testDeleteCommentIfURLIsNotAllowed() throws Exception {
-		String localHost = RandomTestUtil.randomString();
-		InetAddress localInetAddress = Mockito.mock(InetAddress.class);
+		String localHost = "127.0.0.1";
 
-		_inetAddressUtilMockedStatic.when(
-			() -> InetAddressUtil.getInetAddressByName(localHost)
-		).thenReturn(
-			localInetAddress
-		);
+		InetAddress localInetAddress = InetAddress.getByName(localHost);
 
 		_inetAddressUtilMockedStatic.when(
 			() -> InetAddressUtil.isLocalInetAddress(localInetAddress)
@@ -144,10 +149,13 @@ public class LinkbackConsumerTest {
 			commentId, "ftp://" + RandomTestUtil.randomString(),
 			RandomTestUtil.randomString());
 
+		_linkbackConsumer.addNewTrackback(
+			commentId, "HTTP://" + _PUBLIC_HOST, RandomTestUtil.randomString());
+
 		_linkbackConsumer.verifyNewTrackbacks();
 
 		Mockito.verify(
-			_commentManager, Mockito.times(3)
+			_commentManager, Mockito.times(4)
 		).deleteComment(
 			commentId
 		);
@@ -159,7 +167,8 @@ public class LinkbackConsumerTest {
 	public void testPreserveCommentIfBlogEntryURLIsInReferrer()
 		throws Exception {
 
-		String url = "http://" + RandomTestUtil.randomString();
+		String url = StringBundler.concat(
+			"http://", _PUBLIC_HOST, "/", RandomTestUtil.randomString());
 
 		Mockito.when(
 			_http.URLtoString(_matchOptions(url))
@@ -187,6 +196,8 @@ public class LinkbackConsumerTest {
 				(options != null) && !options.isFollowRedirects() &&
 				url.equals(options.getLocation()));
 	}
+
+	private static final String _PUBLIC_HOST = "1.2.3.4";
 
 	private final CommentManager _commentManager = Mockito.mock(
 		CommentManager.class);
