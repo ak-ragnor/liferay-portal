@@ -152,7 +152,7 @@ public class PingbackMethodImpl implements Method {
 
 	public interface InetAddressLookup {
 
-		public InetAddress getInetAddressByName(String domain);
+		public InetAddress[] getInetAddressesByName(String domain);
 
 	}
 
@@ -365,14 +365,18 @@ public class PingbackMethodImpl implements Method {
 		return StringPool.BLANK;
 	}
 
-	private InetAddress _getInetAddressByName(String domain)
+	private InetAddress[] _getInetAddressesByName(String domain)
 		throws UnknownHostException {
 
 		if (_inetAddressLookup != null) {
-			return _inetAddressLookup.getInetAddressByName(domain);
+			return _inetAddressLookup.getInetAddressesByName(domain);
 		}
 
-		return InetAddressUtil.getInetAddressByName(domain);
+		if (InetAddressUtil.getInetAddressByName(domain) == null) {
+			return null;
+		}
+
+		return InetAddress.getAllByName(domain);
 	}
 
 	private int _getLinkbackExcerptLength() {
@@ -435,16 +439,28 @@ public class PingbackMethodImpl implements Method {
 
 	private boolean _isAllowedSourceURI(String sourceURI) {
 		try {
-			URL url = new URL(sourceURI);
+			if (!sourceURI.startsWith(Http.HTTP_WITH_SLASH) &&
+				!sourceURI.startsWith(Http.HTTPS_WITH_SLASH)) {
 
-			String protocol = url.getProtocol();
-
-			if (!protocol.equals(Http.HTTP) && !protocol.equals(Http.HTTPS)) {
 				return false;
 			}
 
-			return !InetAddressUtil.isLocalInetAddress(
-				_getInetAddressByName(url.getHost()));
+			URL url = new URL(sourceURI);
+
+			InetAddress[] inetAddresses = _getInetAddressesByName(
+				url.getHost());
+
+			if (ArrayUtil.isEmpty(inetAddresses)) {
+				return false;
+			}
+
+			for (InetAddress inetAddress : inetAddresses) {
+				if (InetAddressUtil.isLocalInetAddress(inetAddress)) {
+					return false;
+				}
+			}
+
+			return true;
 		}
 		catch (Exception exception) {
 			if (_log.isDebugEnabled()) {
