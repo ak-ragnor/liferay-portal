@@ -63,14 +63,13 @@ public class AssetFullContentDisplayContext {
 			pageRedirect = _currentURLObj.toString();
 		}
 
-		PortletURL portletURL = _getPortletURL();
-
-		if (portletURL == null) {
-			return null;
-		}
-
 		JournalArticleDisplay journalArticleDisplay =
 			getJournalArticleDisplay();
+		PortletURL portletURL = _getPortletURL();
+
+		if ((portletURL == null) || (journalArticleDisplay == null)) {
+			return null;
+		}
 
 		return PortletURLBuilder.create(
 			portletURL
