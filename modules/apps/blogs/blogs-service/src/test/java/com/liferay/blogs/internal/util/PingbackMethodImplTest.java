@@ -257,14 +257,7 @@ public class PingbackMethodImplTest {
 	public void testExecuteWithFTPSourceURI() throws Exception {
 		URI sourceURI = new URI(_SOURCE_URI);
 
-		PingbackMethodImpl pingbackMethodImpl = _getPingbackMethodImpl();
-
-		pingbackMethodImpl.setArguments(
-			new Object[] {
-				"ftp://" + sourceURI.getHost(), "http://" + _TARGET_URI
-			});
-
-		pingbackMethodImpl.execute(_COMPANY_ID);
+		execute("ftp://" + sourceURI.getHost(), "http://" + _TARGET_URI);
 
 		_verifyFault(PingbackMethodImpl.ACCESS_DENIED, "Access Denied");
 
@@ -373,14 +366,7 @@ public class PingbackMethodImplTest {
 	public void testExecuteWithUppercaseHTTPSourceURI() throws Exception {
 		URI sourceURI = new URI(_SOURCE_URI);
 
-		PingbackMethodImpl pingbackMethodImpl = _getPingbackMethodImpl();
-
-		pingbackMethodImpl.setArguments(
-			new Object[] {
-				"HTTP://" + sourceURI.getHost(), "http://" + _TARGET_URI
-			});
-
-		pingbackMethodImpl.execute(_COMPANY_ID);
+		execute("HTTP://" + sourceURI.getHost(), "http://" + _TARGET_URI);
 
 		_verifyFault(PingbackMethodImpl.ACCESS_DENIED, "Access Denied");
 
@@ -515,9 +501,13 @@ public class PingbackMethodImplTest {
 	}
 
 	protected void execute(String targetURI) {
+		execute(_SOURCE_URI, targetURI);
+	}
+
+	protected void execute(String sourceURI, String targetURI) {
 		PingbackMethodImpl pingbackMethodImpl = _getPingbackMethodImpl();
 
-		pingbackMethodImpl.setArguments(new Object[] {_SOURCE_URI, targetURI});
+		pingbackMethodImpl.setArguments(new Object[] {sourceURI, targetURI});
 
 		pingbackMethodImpl.execute(_COMPANY_ID);
 	}
