@@ -38,6 +38,7 @@ import com.liferay.portal.kernel.portlet.LiferayPortletURL;
 import com.liferay.portal.kernel.portlet.PortletRequestModel;
 import com.liferay.portal.kernel.portlet.PortletURLFactoryUtil;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
+import com.liferay.portal.kernel.security.auth.GuestOrUserUtil;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
@@ -555,6 +556,10 @@ public class JournalArticleAssetRenderer
 				_article.getGroupId(), _article.getArticleId(),
 				_article.getVersion(), ddmTemplateKey, viewMode, languageId,
 				articlePage, portletRequestModel, themeDisplay);
+		}
+
+		if (!hasViewPermission(GuestOrUserUtil.getPermissionChecker())) {
+			return null;
 		}
 
 		return JournalArticleLocalServiceUtil.getArticleDisplay(
