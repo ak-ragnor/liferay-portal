@@ -7,6 +7,7 @@ package com.liferay.blogs.internal.util;
 
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.blogs.service.BlogsEntryLocalService;
+import com.liferay.petra.lang.CentralizedThreadLocal;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -79,7 +80,12 @@ public class PingbackMethodImpl implements Method {
 	@Override
 	public Response execute(long companyId) {
 		try {
-			Response response = _addPingback(companyId);
+			String[] arguments = _arguments.get();
+
+			_arguments.remove();
+
+			Response response = _addPingback(
+				companyId, arguments[0], arguments[1]);
 
 			if (response != null) {
 				return response;
@@ -116,8 +122,10 @@ public class PingbackMethodImpl implements Method {
 	@Override
 	public boolean setArguments(Object[] arguments) {
 		try {
-			_sourceURI = (String)arguments[0];
-			_targetURI = (String)arguments[1];
+			String sourceURI = (String)arguments[0];
+			String targetURI = (String)arguments[1];
+
+			_arguments.set(new String[] {sourceURI, targetURI});
 
 			return true;
 		}
@@ -163,14 +171,17 @@ public class PingbackMethodImpl implements Method {
 
 	}
 
-	private Response _addPingback(long companyId) throws Exception {
+	private Response _addPingback(
+			long companyId, String sourceURI, String targetURI)
+		throws Exception {
+
 		if (!_isPingbackEnabled()) {
 			return XmlRpcUtil.createFault(
 				XmlRpcConstants.REQUESTED_METHOD_NOT_FOUND,
 				"Pingbacks are disabled");
 		}
 
-		BlogsEntry entry = _getBlogsEntry(companyId);
+		BlogsEntry entry = _getBlogsEntry(companyId, targetURI);
 
 		if (!entry.isAllowPingbacks() ||
 			Validator.isNull(entry.getUrlTitle())) {
@@ -180,18 +191,18 @@ public class PingbackMethodImpl implements Method {
 				"Pingbacks are disabled");
 		}
 
-		if (!_isAllowedSourceURI()) {
+		if (!_isAllowedSourceURI(sourceURI)) {
 			return XmlRpcUtil.createFault(ACCESS_DENIED, "Access Denied");
 		}
 
-		String html = _getSourceHTML();
+		String html = _getSourceHTML(sourceURI);
 
 		if (html == null) {
 			return XmlRpcUtil.createFault(
 				SOURCE_URI_DOES_NOT_EXIST, "Error accessing source URI");
 		}
 
-		Response response = _validateSource(html);
+		Response response = _validateSource(html, targetURI);
 
 		if (response != null) {
 			return response;
@@ -203,7 +214,8 @@ public class PingbackMethodImpl implements Method {
 		long classPK = entry.getEntryId();
 
 		String body = StringBundler.concat(
-			"[...] ", _getExcerpt(html), " [...] <a href=", _sourceURI, ">",
+			"[...] ", _getExcerpt(html, targetURI), " [...] <a href=",
+			sourceURI, ">",
 			_language.get(LocaleUtil.getSiteDefault(), "read-more"), "</a>");
 
 		ServiceContext serviceContext = _buildServiceContext(
@@ -256,10 +268,12 @@ public class PingbackMethodImpl implements Method {
 		return serviceContext;
 	}
 
-	private BlogsEntry _getBlogsEntry(long companyId) throws Exception {
+	private BlogsEntry _getBlogsEntry(long companyId, String targetURI)
+		throws Exception {
+
 		BlogsEntry entry = null;
 
-		URL url = new URL(_targetURI);
+		URL url = new URL(targetURI);
 
 		String friendlyURL = url.getPath();
 
@@ -316,7 +330,7 @@ public class PingbackMethodImpl implements Method {
 		return entry;
 	}
 
-	private String _getExcerpt(String html) {
+	private String _getExcerpt(String html, String targetURI) {
 		Source source = new Source(html);
 
 		source.fullSequentialParse();
@@ -327,7 +341,7 @@ public class PingbackMethodImpl implements Method {
 			String href = GetterUtil.getString(
 				element.getAttributeValue("href"));
 
-			if (href.equals(_targetURI)) {
+			if (href.equals(targetURI)) {
 				element = element.getParentElement();
 
 				TextExtractor textExtractor = new TextExtractor(element);
@@ -369,11 +383,11 @@ public class PingbackMethodImpl implements Method {
 		return PropsValues.BLOGS_LINKBACK_EXCERPT_LENGTH;
 	}
 
-	private Http.Options _getOptions() {
+	private Http.Options _getOptions(String sourceURI) {
 		Http.Options options = new Http.Options();
 
 		options.setFollowRedirects(false);
-		options.setLocation(_sourceURI);
+		options.setLocation(sourceURI);
 
 		return options;
 	}
@@ -406,9 +420,9 @@ public class PingbackMethodImpl implements Method {
 		return PortletProviderUtil.getPortletId(className, action);
 	}
 
-	private String _getSourceHTML() {
+	private String _getSourceHTML(String sourceURI) {
 		try {
-			return _http.URLtoString(_getOptions());
+			return _http.URLtoString(_getOptions(sourceURI));
 		}
 		catch (Exception exception) {
 			if (_log.isDebugEnabled()) {
@@ -419,9 +433,9 @@ public class PingbackMethodImpl implements Method {
 		}
 	}
 
-	private boolean _isAllowedSourceURI() {
+	private boolean _isAllowedSourceURI(String sourceURI) {
 		try {
-			URL url = new URL(_sourceURI);
+			URL url = new URL(sourceURI);
 
 			String protocol = url.getProtocol();
 
@@ -449,7 +463,7 @@ public class PingbackMethodImpl implements Method {
 		return PropsValues.BLOGS_PINGBACK_ENABLED;
 	}
 
-	private Response _validateSource(String html) {
+	private Response _validateSource(String html, String targetURI) {
 		Source source = new Source(html);
 
 		List<StartTag> startTags = source.getAllStartTags("a");
@@ -458,7 +472,7 @@ public class PingbackMethodImpl implements Method {
 			String href = GetterUtil.getString(
 				startTag.getAttributeValue("href"));
 
-			if (href.equals(_targetURI)) {
+			if (href.equals(targetURI)) {
 				return null;
 			}
 		}
@@ -469,6 +483,9 @@ public class PingbackMethodImpl implements Method {
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		PingbackMethodImpl.class);
+
+	private static final ThreadLocal<String[]> _arguments =
+		new CentralizedThreadLocal<>(PingbackMethodImpl.class + "._arguments");
 
 	@Reference
 	private BlogsEntryLocalService _blogsEntryLocalService;
@@ -493,9 +510,6 @@ public class PingbackMethodImpl implements Method {
 
 	@Reference
 	private PortletLocalService _portletLocalService;
-
-	private String _sourceURI;
-	private String _targetURI;
 
 	@Reference
 	private UserLocalService _userLocalService;
