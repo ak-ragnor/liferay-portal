@@ -257,7 +257,7 @@ public class PingbackMethodImplTest {
 	public void testExecuteWithFTPSourceURI() throws Exception {
 		URI sourceURI = new URI(_SOURCE_URI);
 
-		execute("ftp://" + sourceURI.getHost(), "http://" + _TARGET_URI);
+		_execute("ftp://" + sourceURI.getHost(), "http://" + _TARGET_URI);
 
 		_verifyFault(PingbackMethodImpl.ACCESS_DENIED, "Access Denied");
 
@@ -297,7 +297,7 @@ public class PingbackMethodImplTest {
 						"http://" + _TARGET_URI
 					});
 
-				return new InetAddress[] {_publicIpAddress};
+				return new InetAddress[] {_publicIPAddress};
 			}
 		).when(
 			_inetAddressLookup
@@ -328,7 +328,7 @@ public class PingbackMethodImplTest {
 		URI sourceURI = new URI(_SOURCE_URI);
 
 		Mockito.doReturn(
-			new InetAddress[] {_publicIpAddress, _localAddresses[2]}
+			new InetAddress[] {_publicIPAddress, _localAddresses[2]}
 		).when(
 			_inetAddressLookup
 		).getInetAddressesByName(
@@ -366,7 +366,7 @@ public class PingbackMethodImplTest {
 	public void testExecuteWithUppercaseHTTPSourceURI() throws Exception {
 		URI sourceURI = new URI(_SOURCE_URI);
 
-		execute("HTTP://" + sourceURI.getHost(), "http://" + _TARGET_URI);
+		_execute("HTTP://" + sourceURI.getHost(), "http://" + _TARGET_URI);
 
 		_verifyFault(PingbackMethodImpl.ACCESS_DENIED, "Access Denied");
 
@@ -501,15 +501,7 @@ public class PingbackMethodImplTest {
 	}
 
 	protected void execute(String targetURI) {
-		execute(_SOURCE_URI, targetURI);
-	}
-
-	protected void execute(String sourceURI, String targetURI) {
-		PingbackMethodImpl pingbackMethodImpl = _getPingbackMethodImpl();
-
-		pingbackMethodImpl.setArguments(new Object[] {sourceURI, targetURI});
-
-		pingbackMethodImpl.execute(_COMPANY_ID);
+		_execute(_SOURCE_URI, targetURI);
 	}
 
 	protected void testAddPingbackWithFriendlyURLParameterEntryId(
@@ -544,6 +536,14 @@ public class PingbackMethodImplTest {
 		).getEntry(
 			entryId
 		);
+	}
+
+	private void _execute(String sourceURI, String targetURI) {
+		PingbackMethodImpl pingbackMethodImpl = _getPingbackMethodImpl();
+
+		pingbackMethodImpl.setArguments(new Object[] {sourceURI, targetURI});
+
+		pingbackMethodImpl.execute(_COMPANY_ID);
 	}
 
 	private Http.Options _getOptions(String location) {
@@ -631,12 +631,12 @@ public class PingbackMethodImplTest {
 			InetAddress.getByAddress(new byte[] {(byte)192, (byte)168, 0, 1})
 		};
 
-		_publicIpAddress = InetAddress.getByAddress(new byte[] {1, 2, 3, 4});
+		_publicIPAddress = InetAddress.getByAddress(new byte[] {1, 2, 3, 4});
 
 		URI sourceURI = new URI(_SOURCE_URI);
 
 		Mockito.doReturn(
-			new InetAddress[] {_publicIpAddress}
+			new InetAddress[] {_publicIPAddress}
 		).when(
 			_inetAddressLookup
 		).getInetAddressesByName(
@@ -876,7 +876,7 @@ public class PingbackMethodImplTest {
 		Mockito.mock(PingbackMethodImpl.PortletIdLookup.class);
 	private final PortletLocalService _portletLocalService = Mockito.mock(
 		PortletLocalService.class);
-	private InetAddress _publicIpAddress;
+	private InetAddress _publicIPAddress;
 	private ServiceRegistration<Http> _serviceRegistration;
 	private final UserLocalService _userLocalService = Mockito.mock(
 		UserLocalService.class);

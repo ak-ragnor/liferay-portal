@@ -238,10 +238,10 @@ public class HttpImplTest {
 
 	@Test
 	public void testURLtoStringWithUppercaseScheme() throws Exception {
+		String content = RandomTestUtil.randomString();
+
 		HttpServer httpServer = HttpServer.create(
 			new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-
-		String content = RandomTestUtil.randomString();
 
 		httpServer.createContext(
 			"/",
@@ -266,7 +266,7 @@ public class HttpImplTest {
 			Assert.assertEquals(
 				content,
 				_httpImpl.URLtoString(
-					"HTTP://localhost:" + inetSocketAddress.getPort() + "/"));
+					"HTTP://localhost:" + inetSocketAddress.getPort()));
 		}
 		finally {
 			httpServer.stop(0);
