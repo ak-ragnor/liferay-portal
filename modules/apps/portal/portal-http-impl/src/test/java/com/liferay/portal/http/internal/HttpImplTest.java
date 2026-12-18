@@ -15,11 +15,14 @@ import com.liferay.portal.kernel.util.Tuple;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 import com.liferay.portal.util.PortalImpl;
 
+import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
 
 import java.io.InputStream;
+import java.io.OutputStream;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 
@@ -231,6 +234,43 @@ public class HttpImplTest {
 			Collections.singletonMap("tcpKeepAliveEnabled", true));
 
 		_testTCPKeepAlive(true);
+	}
+
+	@Test
+	public void testURLtoStringWithUppercaseScheme() throws Exception {
+		HttpServer httpServer = HttpServer.create(
+			new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+
+		String content = RandomTestUtil.randomString();
+
+		httpServer.createContext(
+			"/",
+			httpExchange -> {
+				byte[] bytes = content.getBytes(StringPool.UTF8);
+
+				httpExchange.sendResponseHeaders(
+					HttpStatus.SC_OK, bytes.length);
+
+				try (OutputStream outputStream =
+						httpExchange.getResponseBody()) {
+
+					outputStream.write(bytes);
+				}
+			});
+
+		httpServer.start();
+
+		try {
+			InetSocketAddress inetSocketAddress = httpServer.getAddress();
+
+			Assert.assertEquals(
+				content,
+				_httpImpl.URLtoString(
+					"HTTP://localhost:" + inetSocketAddress.getPort() + "/"));
+		}
+		finally {
+			httpServer.stop(0);
+		}
 	}
 
 	@Test
