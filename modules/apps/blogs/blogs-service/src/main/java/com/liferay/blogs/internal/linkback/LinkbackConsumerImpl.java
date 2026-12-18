@@ -5,15 +5,13 @@
 
 package com.liferay.blogs.internal.linkback;
 
+import com.liferay.blogs.internal.util.LinkbackURLUtil;
 import com.liferay.blogs.linkback.LinkbackConsumer;
 import com.liferay.portal.kernel.comment.CommentManager;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.util.Http;
-import com.liferay.portal.kernel.util.InetAddressUtil;
 import com.liferay.portal.kernel.util.Tuple;
-
-import java.net.URL;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -54,7 +52,7 @@ public class LinkbackConsumerImpl implements LinkbackConsumer {
 	@Override
 	public void verifyTrackback(long commentId, String url, String entryURL) {
 		try {
-			if (_isAllowedURL(url)) {
+			if (LinkbackURLUtil.isAllowedURL(url)) {
 				Http.Options options = new Http.Options();
 
 				options.setFollowRedirects(false);
@@ -80,28 +78,6 @@ public class LinkbackConsumerImpl implements LinkbackConsumer {
 			_log.error(
 				"Unable to delete trackback comment " + commentId, exception);
 		}
-	}
-
-	private boolean _isAllowedURL(String urlString) {
-		try {
-			URL url = new URL(urlString);
-
-			String protocol = url.getProtocol();
-
-			if (!protocol.equals(Http.HTTP) && !protocol.equals(Http.HTTPS)) {
-				return false;
-			}
-
-			return !InetAddressUtil.isLocalInetAddress(
-				InetAddressUtil.getInetAddressByName(url.getHost()));
-		}
-		catch (Exception exception) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(exception);
-			}
-		}
-
-		return false;
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

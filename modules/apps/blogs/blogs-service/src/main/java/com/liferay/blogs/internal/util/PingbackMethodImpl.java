@@ -29,7 +29,6 @@ import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HtmlUtil;
 import com.liferay.portal.kernel.util.Http;
-import com.liferay.portal.kernel.util.InetAddressUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PropsValues;
@@ -42,7 +41,6 @@ import com.liferay.portal.xmlrpc.XmlRpcUtil;
 
 import java.net.InetAddress;
 import java.net.URL;
-import java.net.UnknownHostException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -366,20 +364,6 @@ public class PingbackMethodImpl implements Method {
 		return StringPool.BLANK;
 	}
 
-	private InetAddress[] _getInetAddressesByName(String domain)
-		throws UnknownHostException {
-
-		if (_inetAddressLookup != null) {
-			return _inetAddressLookup.getInetAddressesByName(domain);
-		}
-
-		if (InetAddressUtil.getInetAddressByName(domain) == null) {
-			return null;
-		}
-
-		return InetAddress.getAllByName(domain);
-	}
-
 	private int _getLinkbackExcerptLength() {
 		if (_pingbackProperties != null) {
 			return _pingbackProperties.getLinkbackExcerptLength();
@@ -439,37 +423,12 @@ public class PingbackMethodImpl implements Method {
 	}
 
 	private boolean _isAllowedSourceURI(String sourceURI) {
-		try {
-			if (!sourceURI.startsWith(Http.HTTP_WITH_SLASH) &&
-				!sourceURI.startsWith(Http.HTTPS_WITH_SLASH)) {
-
-				return false;
-			}
-
-			URL url = new URL(sourceURI);
-
-			InetAddress[] inetAddresses = _getInetAddressesByName(
-				url.getHost());
-
-			if (ArrayUtil.isEmpty(inetAddresses)) {
-				return false;
-			}
-
-			for (InetAddress inetAddress : inetAddresses) {
-				if (InetAddressUtil.isLocalInetAddress(inetAddress)) {
-					return false;
-				}
-			}
-
-			return true;
-		}
-		catch (Exception exception) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(exception);
-			}
+		if (_inetAddressLookup == null) {
+			return LinkbackURLUtil.isAllowedURL(sourceURI);
 		}
 
-		return false;
+		return LinkbackURLUtil.isAllowedURL(
+			sourceURI, _inetAddressLookup::getInetAddressesByName);
 	}
 
 	private boolean _isPingbackEnabled() {
