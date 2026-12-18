@@ -376,8 +376,8 @@ public class HttpImpl implements Http {
 			if (location == null) {
 				return null;
 			}
-			else if (!location.startsWith(Http.HTTP_WITH_SLASH) &&
-					 !location.startsWith(Http.HTTPS_WITH_SLASH)) {
+			else if (!StringUtil.startsWith(location, Http.HTTP_WITH_SLASH) &&
+					 !StringUtil.startsWith(location, Http.HTTPS_WITH_SLASH)) {
 
 				location = Http.HTTP_WITH_SLASH + location;
 
