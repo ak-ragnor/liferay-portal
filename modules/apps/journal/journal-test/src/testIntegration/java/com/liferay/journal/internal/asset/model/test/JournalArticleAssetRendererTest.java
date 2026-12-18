@@ -38,6 +38,7 @@ import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderRequest;
 import com.liferay.portal.kernel.test.portlet.MockRenderRequest;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -45,9 +46,11 @@ import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
+import com.liferay.portal.kernel.util.JavaConstants;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -67,6 +70,9 @@ import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * @author Jürgen Kappler
@@ -141,6 +147,22 @@ public class JournalArticleAssetRendererTest {
 			viewInContextURL,
 			_getURLViewInContext(
 				journalArticle.getResourcePrimKey(), themeDisplay));
+	}
+
+	@Test
+	public void testInclude() throws Exception {
+		JournalArticle journalArticle = JournalTestUtil.addArticleWithWorkflow(
+			_group.getGroupId(), false);
+
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		Assert.assertNotNull(_include(journalArticle, layout));
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				UserTestUtil.addUser())) {
+
+			Assert.assertNull(_include(journalArticle, layout));
+		}
 	}
 
 	private String _addAssetPublisherPortletToLayout(Layout layout)
@@ -233,6 +255,17 @@ public class JournalArticleAssetRendererTest {
 				url.substring(index + urlSeparator.length())));
 	}
 
+	private AssetRenderer<JournalArticle> _getAssetRenderer(
+			long resourcePrimKey)
+		throws Exception {
+
+		AssetRendererFactory<JournalArticle> assetRendererFactory =
+			AssetRendererFactoryRegistryUtil.getAssetRendererFactoryByClass(
+				JournalArticle.class);
+
+		return assetRendererFactory.getAssetRenderer(resourcePrimKey);
+	}
+
 	private Layout _getDynamicSelectionAssetPublisherPortletLayout()
 		throws Exception {
 
@@ -269,15 +302,44 @@ public class JournalArticleAssetRendererTest {
 			long resourcePrimKey, ThemeDisplay themeDisplay)
 		throws Exception {
 
-		AssetRendererFactory<JournalArticle> assetRendererFactory =
-			AssetRendererFactoryRegistryUtil.getAssetRendererFactoryByClass(
-				JournalArticle.class);
-
-		AssetRenderer<JournalArticle> assetRenderer =
-			assetRendererFactory.getAssetRenderer(resourcePrimKey);
+		AssetRenderer<JournalArticle> assetRenderer = _getAssetRenderer(
+			resourcePrimKey);
 
 		return assetRenderer.getURLViewInContext(
 			_getLiferayPortletRequest(themeDisplay), null, null);
+	}
+
+	private Object _include(JournalArticle journalArticle, Layout layout)
+		throws Exception {
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setAttribute(
+			JavaConstants.JAKARTA_PORTLET_REQUEST,
+			new MockLiferayPortletRenderRequest());
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		ThemeDisplay themeDisplay = ContentLayoutTestUtil.getThemeDisplay(
+			_company, _group, layout);
+
+		themeDisplay.setRequest(mockHttpServletRequest);
+		themeDisplay.setResponse(mockHttpServletResponse);
+
+		mockHttpServletRequest.setAttribute(
+			WebKeys.THEME_DISPLAY, themeDisplay);
+
+		AssetRenderer<JournalArticle> assetRenderer = _getAssetRenderer(
+			journalArticle.getResourcePrimKey());
+
+		assetRenderer.include(
+			mockHttpServletRequest, mockHttpServletResponse,
+			AssetRenderer.TEMPLATE_FULL_CONTENT);
+
+		return mockHttpServletRequest.getAttribute(
+			WebKeys.JOURNAL_ARTICLE_DISPLAY);
 	}
 
 	private void _testGetURLViewInContext() throws Exception {
