@@ -7,6 +7,7 @@ package com.liferay.wiki.internal.security.permission.resource;
 
 import com.liferay.exportimport.kernel.staging.permission.StagingPermission;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.BaseModelResourcePermissionWrapper;
@@ -36,6 +37,40 @@ import org.osgi.service.component.annotations.Reference;
 )
 public class WikiPageModelResourcePermissionWrapper
 	extends BaseModelResourcePermissionWrapper<WikiPage> {
+
+	@Override
+	public void check(
+			PermissionChecker permissionChecker, WikiPage page, String actionId)
+		throws PortalException {
+
+		if (!contains(permissionChecker, page, actionId)) {
+			throw new PrincipalException.MustHavePermission(
+				permissionChecker, WikiPage.class.getName(),
+				page.getResourcePrimKey(), actionId);
+		}
+	}
+
+	@Override
+	public boolean contains(
+			PermissionChecker permissionChecker, WikiPage page, String actionId)
+		throws PortalException {
+
+		if (actionId.equals(ActionKeys.VIEW)) {
+			WorkflowedModelPermissionLogic<WikiPage>
+				workflowedModelPermissionLogic =
+					new WorkflowedModelPermissionLogic<>(
+						this, _groupLocalService, WikiPage::getPageId);
+
+			Boolean contains = workflowedModelPermissionLogic.contains(
+				permissionChecker, WikiPage.class.getName(), page, actionId);
+
+			if (contains != null) {
+				return contains;
+			}
+		}
+
+		return super.contains(permissionChecker, page, actionId);
+	}
 
 	@Override
 	protected ModelResourcePermission<WikiPage> doGetModelResourcePermission() {

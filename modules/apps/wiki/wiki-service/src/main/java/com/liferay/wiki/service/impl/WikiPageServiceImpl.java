@@ -16,10 +16,7 @@ import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
-import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
-import com.liferay.portal.kernel.security.permission.resource.WorkflowedModelPermissionLogic;
-import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.util.CalendarFactoryUtil;
@@ -692,7 +689,9 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 				break;
 			}
 
-			if (!_hasPermission(curPage, getPermissionChecker())) {
+			if (!_wikiPageModelResourcePermission.contains(
+					getPermissionChecker(), curPage, ActionKeys.VIEW)) {
+
 				continue;
 			}
 
@@ -1076,32 +1075,8 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 		return _rssExporter.export(syndFeed);
 	}
 
-	private boolean _hasPermission(
-			WikiPage page, PermissionChecker permissionChecker)
-		throws PortalException {
-
-		WorkflowedModelPermissionLogic<WikiPage>
-			workflowedModelPermissionLogic =
-				new WorkflowedModelPermissionLogic<>(
-					_wikiPageModelResourcePermission, _groupLocalService,
-					WikiPage::getResourcePrimKey);
-
-		Boolean permission = workflowedModelPermissionLogic.contains(
-			permissionChecker, WikiPage.class.getName(), page, ActionKeys.VIEW);
-
-		if (permission != null) {
-			return permission;
-		}
-
-		return _wikiPageModelResourcePermission.contains(
-			permissionChecker, page, ActionKeys.VIEW);
-	}
-
 	@Reference
 	private ConfigurationProvider _configurationProvider;
-
-	@Reference
-	private GroupLocalService _groupLocalService;
 
 	@Reference
 	private HtmlParser _htmlParser;
