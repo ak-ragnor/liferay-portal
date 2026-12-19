@@ -74,18 +74,19 @@ public class UserModelListenerTest {
 	}
 
 	@Test
-	@TestInfo("LPD-48130")
+	@TestInfo({"LPD-48130", "LPD-120840"})
 	public void testOnAfterCreate() throws Exception {
 		_testOnAfterCreateWithDuplicateInviteCollaboratorTickets();
 		_testOnAfterCreateWithExpiredInviteCollaboratorTicket();
 		_testOnAfterCreateWithInvalidEmailAddress();
 		_testOnAfterCreateWithInviteCollaboratorTickets();
+		_testOnAfterCreateWithUnverifiedEmailAddress();
 		_testOnAfterCreateWithUpperCaseEmailAddress();
 		_testOnAfterCreateWithWorkflow();
 	}
 
 	@Test
-	@TestInfo("LPD-48130")
+	@TestInfo({"LPD-48130", "LPD-120840"})
 	public void testOnAfterUpdate() throws Exception {
 		_testOnAfterUpdateWithExistingToUserSharingEntry();
 		_testOnAfterUpdateWithInviteCollaboratorTicket();
@@ -216,7 +217,7 @@ public class UserModelListenerTest {
 
 		_assertToTicketSharingEntriesCount(1, ticket2);
 
-		User user = _addUser(emailAddress);
+		User user = _verifyEmailAddress(_addUser(emailAddress));
 
 		Assert.assertNull(
 			_ticketLocalService.fetchTicket(ticket1.getTicketId()));
@@ -249,7 +250,7 @@ public class UserModelListenerTest {
 		SharingEntry sharingEntry = _addTicketSharingEntry(
 			_group1.getGroupId(), ticket.getTicketId());
 
-		_addUser(emailAddress);
+		_verifyEmailAddress(_addUser(emailAddress));
 
 		Assert.assertNotNull(
 			_ticketLocalService.fetchTicket(ticket.getTicketId()));
@@ -312,7 +313,7 @@ public class UserModelListenerTest {
 		SharingEntry sharingEntry3 = _addTicketSharingEntry(
 			_group1.getGroupId(), ticket3.getTicketId());
 
-		User user = _addUser(emailAddress1);
+		User user = _verifyEmailAddress(_addUser(emailAddress1));
 
 		Assert.assertNull(
 			_ticketLocalService.fetchTicket(ticket1.getTicketId()));
@@ -322,6 +323,36 @@ public class UserModelListenerTest {
 		_assertSharingEntryToUserId(sharingEntry1, user);
 		_assertSharingEntryToUserId(sharingEntry2, user);
 		_assertSharingEntryToTicketId(sharingEntry3, ticket3);
+	}
+
+	private void _testOnAfterCreateWithUnverifiedEmailAddress()
+		throws Exception {
+
+		String emailAddress = RandomTestUtil.randomString() + "@liferay.com";
+
+		Ticket ticket = _addInviteCollaboratorTicket(
+			_group1.getGroupId(), emailAddress);
+
+		SharingEntry sharingEntry = _addTicketSharingEntry(
+			_group1.getGroupId(), ticket.getTicketId());
+
+		User user = _addUser(emailAddress);
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, user.getStatus());
+		Assert.assertFalse(user.isEmailAddressVerified());
+
+		Assert.assertNotNull(
+			_ticketLocalService.fetchTicket(ticket.getTicketId()));
+
+		_assertSharingEntryToTicketId(sharingEntry, ticket);
+
+		user = _verifyEmailAddress(user);
+
+		Assert.assertNull(
+			_ticketLocalService.fetchTicket(ticket.getTicketId()));
+
+		_assertSharingEntryToUserId(sharingEntry, user);
 	}
 
 	private void _testOnAfterCreateWithUpperCaseEmailAddress()
@@ -336,7 +367,7 @@ public class UserModelListenerTest {
 		SharingEntry sharingEntry = _addTicketSharingEntry(
 			_group1.getGroupId(), ticket.getTicketId());
 
-		User user = _addUser(emailAddress);
+		User user = _verifyEmailAddress(_addUser(emailAddress));
 
 		Assert.assertNull(
 			_ticketLocalService.fetchTicket(ticket.getTicketId()));
@@ -369,7 +400,7 @@ public class UserModelListenerTest {
 		SharingEntry sharingEntry3 = _addTicketSharingEntry(
 			_group1.getGroupId(), ticket3.getTicketId());
 
-		User user = _addUserWithWorkflow(emailAddress1);
+		User user = _verifyEmailAddress(_addUserWithWorkflow(emailAddress1));
 
 		Assert.assertNull(
 			_ticketLocalService.fetchTicket(ticket1.getTicketId()));
@@ -386,7 +417,7 @@ public class UserModelListenerTest {
 
 		String emailAddress = RandomTestUtil.randomString() + "@liferay.com";
 
-		User user = _addUser(emailAddress);
+		User user = _verifyEmailAddress(_addUser(emailAddress));
 
 		Ticket ticket = _addInviteCollaboratorTicket(
 			_group1.getGroupId(), emailAddress);
@@ -451,6 +482,13 @@ public class UserModelListenerTest {
 		User user = _addUserWithWorkflow(emailAddress);
 
 		Assert.assertEquals(WorkflowConstants.STATUS_PENDING, user.getStatus());
+
+		Assert.assertNotNull(
+			_ticketLocalService.fetchTicket(ticket.getTicketId()));
+
+		_assertSharingEntryToTicketId(sharingEntry, ticket);
+
+		user = _verifyEmailAddress(user);
 
 		Assert.assertNotNull(
 			_ticketLocalService.fetchTicket(ticket.getTicketId()));
@@ -532,6 +570,11 @@ public class UserModelListenerTest {
 
 		Assert.assertEquals(
 			toUserSharingEntries.toString(), 1, toUserSharingEntries.size());
+	}
+
+	private User _verifyEmailAddress(User user) throws Exception {
+		return _userLocalService.updateEmailAddressVerified(
+			user.getUserId(), true);
 	}
 
 	@Inject
