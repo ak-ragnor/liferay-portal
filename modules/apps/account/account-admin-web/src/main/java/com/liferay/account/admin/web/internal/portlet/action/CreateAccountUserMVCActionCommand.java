@@ -23,6 +23,7 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseTransactionalMVCActionCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
 import com.liferay.portal.kernel.service.TicketLocalService;
@@ -87,6 +88,42 @@ public class CreateAccountUserMVCActionCommand
 		User user = null;
 
 		if (ticket.getType() == TicketConstants.TYPE_INVITE_COLLABORATOR) {
+			ThemeDisplay themeDisplay =
+				(ThemeDisplay)actionRequest.getAttribute(WebKeys.THEME_DISPLAY);
+
+			user = _userLocalService.fetchUserByEmailAddress(
+				themeDisplay.getCompanyId(), ticket.getEmailAddress());
+
+			if (user != null) {
+				if (!themeDisplay.isSignedIn() ||
+					(user.getUserId() != themeDisplay.getUserId())) {
+
+					SessionErrors.add(actionRequest, PrincipalException.class);
+
+					actionResponse.setRenderParameter(
+						"mvcPath", "/account_user_registration/error.jsp");
+
+					return;
+				}
+
+				_updateSharingEntries(ticket, user);
+
+				_userLocalService.updateEmailAddressVerified(
+					user.getUserId(), true);
+
+				_ticketLocalService.deleteTicket(ticket);
+
+				hideDefaultSuccessMessage(actionRequest);
+
+				SessionMessages.add(actionRequest, "invitationAccepted");
+
+				actionResponse.setRenderParameter(
+					"mvcPath",
+					"/account_user_registration/accept_invitation.jsp");
+
+				return;
+			}
+
 			user = _addUser(actionRequest, ticket.getEmailAddress());
 
 			_updateSharingEntries(ticket, user);

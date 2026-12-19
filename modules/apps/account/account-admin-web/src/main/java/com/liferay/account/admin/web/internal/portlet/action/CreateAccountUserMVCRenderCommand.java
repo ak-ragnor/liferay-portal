@@ -14,9 +14,11 @@ import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.model.Ticket;
 import com.liferay.portal.kernel.model.TicketConstants;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCRenderCommand;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.service.TicketLocalService;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -49,12 +51,6 @@ public class CreateAccountUserMVCRenderCommand implements MVCRenderCommand {
 		ThemeDisplay themeDisplay = (ThemeDisplay)renderRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
 
-		if (themeDisplay.isSignedIn()) {
-			SessionErrors.add(renderRequest, PrincipalException.class);
-
-			return "/account_user_registration/error.jsp";
-		}
-
 		Ticket ticket = TicketUtil.getTicket(
 			renderRequest, _ticketLocalService);
 
@@ -68,6 +64,38 @@ public class CreateAccountUserMVCRenderCommand implements MVCRenderCommand {
 			new InvitedAccountUserDisplayContext();
 
 		invitedAccountUserDisplayContext.setTicketKey(ticket.getKey());
+
+		if (ticket.getType() == TicketConstants.TYPE_INVITE_COLLABORATOR) {
+			User user = _userLocalService.fetchUserByEmailAddress(
+				themeDisplay.getCompanyId(), ticket.getEmailAddress());
+
+			if (user != null) {
+				if (themeDisplay.isSignedIn() &&
+					(user.getUserId() != themeDisplay.getUserId())) {
+
+					SessionErrors.add(renderRequest, PrincipalException.class);
+
+					return "/account_user_registration/error.jsp";
+				}
+
+				invitedAccountUserDisplayContext.setEmailAddress(
+					ticket.getEmailAddress());
+				invitedAccountUserDisplayContext.setTitle(
+					"accept-invitation-to-collaborate");
+
+				renderRequest.setAttribute(
+					WebKeys.PORTLET_DISPLAY_CONTEXT,
+					invitedAccountUserDisplayContext);
+
+				return "/account_user_registration/accept_invitation.jsp";
+			}
+		}
+
+		if (themeDisplay.isSignedIn()) {
+			SessionErrors.add(renderRequest, PrincipalException.class);
+
+			return "/account_user_registration/error.jsp";
+		}
 
 		if (ticket.getType() == TicketConstants.TYPE_INVITE_COLLABORATOR) {
 			invitedAccountUserDisplayContext.setEmailAddress(
@@ -101,5 +129,8 @@ public class CreateAccountUserMVCRenderCommand implements MVCRenderCommand {
 
 	@Reference
 	private TicketLocalService _ticketLocalService;
+
+	@Reference
+	private UserLocalService _userLocalService;
 
 }
