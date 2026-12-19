@@ -26,6 +26,7 @@ import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
 import com.liferay.portal.kernel.service.TicketLocalService;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.UserService;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.servlet.SessionMessages;
@@ -99,6 +100,9 @@ public class CreateAccountUserMVCActionCommand
 
 			_updateAccountRoles(jsonObject, ticket, user);
 		}
+
+		user = _userLocalService.updateEmailAddressVerified(
+			user.getUserId(), true);
 
 		_ticketLocalService.deleteTicket(ticket);
 
@@ -260,6 +264,9 @@ public class CreateAccountUserMVCActionCommand
 
 	@Reference
 	private TicketLocalService _ticketLocalService;
+
+	@Reference
+	private UserLocalService _userLocalService;
 
 	@Reference
 	private UserService _userService;

@@ -34,7 +34,7 @@ public class UserModelListener extends BaseModelListener<User> {
 
 	@Override
 	public void onAfterCreate(User user) {
-		if (user.getStatus() != WorkflowConstants.STATUS_APPROVED) {
+		if (!_isApprovedAndVerified(user)) {
 			return;
 		}
 
@@ -43,9 +43,8 @@ public class UserModelListener extends BaseModelListener<User> {
 
 	@Override
 	public void onAfterUpdate(User originalUser, User user) {
-		if ((originalUser.getStatus() == user.getStatus()) ||
-			(originalUser.getStatus() == WorkflowConstants.STATUS_APPROVED) ||
-			(user.getStatus() != WorkflowConstants.STATUS_APPROVED)) {
+		if (_isApprovedAndVerified(originalUser) ||
+			!_isApprovedAndVerified(user)) {
 
 			return;
 		}
@@ -56,6 +55,16 @@ public class UserModelListener extends BaseModelListener<User> {
 	@Override
 	public void onBeforeRemove(User user) {
 		_sharingEntryLocalService.deleteToUserSharingEntries(user.getUserId());
+	}
+
+	private boolean _isApprovedAndVerified(User user) {
+		if ((user.getStatus() == WorkflowConstants.STATUS_APPROVED) &&
+			user.isEmailAddressVerified()) {
+
+			return true;
+		}
+
+		return false;
 	}
 
 	private void _updateSharingEntries(User user) {
