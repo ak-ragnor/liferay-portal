@@ -9,6 +9,9 @@ import com.liferay.account.admin.web.internal.portlet.action.util.TicketUtil;
 import com.liferay.account.constants.AccountPortletKeys;
 import com.liferay.account.service.AccountEntryUserRelLocalService;
 import com.liferay.account.service.AccountRoleLocalService;
+import com.liferay.asset.kernel.AssetRendererFactoryRegistryUtil;
+import com.liferay.asset.kernel.model.AssetRenderer;
+import com.liferay.asset.kernel.model.AssetRendererFactory;
 import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.exception.NoSuchTicketException;
@@ -40,9 +43,11 @@ import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PrefsPropsUtil;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.sharing.model.SharingEntry;
+import com.liferay.sharing.security.permission.SharingEntryAction;
 import com.liferay.sharing.service.SharingEntryLocalService;
 
 import jakarta.portlet.ActionRequest;
@@ -106,7 +111,8 @@ public class CreateAccountUserMVCActionCommand
 					return;
 				}
 
-				_updateSharingEntries(ticket, user);
+				List<SharingEntry> sharingEntries = _updateSharingEntries(
+					ticket, user);
 
 				_userLocalService.updateEmailAddressVerified(
 					user.getUserId(), true);
@@ -114,6 +120,15 @@ public class CreateAccountUserMVCActionCommand
 				_ticketLocalService.deleteTicket(ticket);
 
 				hideDefaultSuccessMessage(actionRequest);
+
+				String sharingEntryURL = _getSharingEntryURL(
+					sharingEntries, themeDisplay);
+
+				if (Validator.isNotNull(sharingEntryURL)) {
+					actionResponse.sendRedirect(sharingEntryURL);
+
+					return;
+				}
 
 				SessionMessages.add(actionRequest, "invitationAccepted");
 
@@ -226,6 +241,36 @@ public class CreateAccountUserMVCActionCommand
 		return user;
 	}
 
+	private String _getSharingEntryURL(
+			List<SharingEntry> sharingEntries, ThemeDisplay themeDisplay)
+		throws Exception {
+
+		if (sharingEntries.size() != 1) {
+			return null;
+		}
+
+		SharingEntry sharingEntry = sharingEntries.get(0);
+
+		AssetRendererFactory<?> assetRendererFactory =
+			AssetRendererFactoryRegistryUtil.getAssetRendererFactoryByClassName(
+				sharingEntry.getClassName());
+
+		if (assetRendererFactory == null) {
+			return null;
+		}
+
+		AssetRenderer<?> assetRenderer = assetRendererFactory.getAssetRenderer(
+			sharingEntry.getClassPK());
+
+		if (assetRenderer == null) {
+			return null;
+		}
+
+		return assetRenderer.getURLSharingNotification(
+			sharingEntry.hasSharingPermission(SharingEntryAction.UPDATE),
+			themeDisplay);
+	}
+
 	private void _updateAccountRoles(
 			JSONObject jsonObject, Ticket ticket, User user)
 		throws Exception {
@@ -249,7 +294,7 @@ public class CreateAccountUserMVCActionCommand
 		}
 	}
 
-	private void _updateSharingEntries(Ticket ticket, User user) {
+	private List<SharingEntry> _updateSharingEntries(Ticket ticket, User user) {
 		List<SharingEntry> sharingEntries =
 			_sharingEntryLocalService.getToTicketSharingEntries(
 				ticket.getTicketId());
@@ -264,7 +309,7 @@ public class CreateAccountUserMVCActionCommand
 						ticket.getTicketId()));
 			}
 
-			return;
+			return sharingEntries;
 		}
 
 		for (SharingEntry sharingEntry : sharingEntries) {
@@ -273,6 +318,8 @@ public class CreateAccountUserMVCActionCommand
 
 			_sharingEntryLocalService.updateSharingEntry(sharingEntry);
 		}
+
+		return sharingEntries;
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(
