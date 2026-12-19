@@ -58,6 +58,7 @@ import com.liferay.sharing.service.SharingEntryLocalService;
 import java.io.Serializable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -453,7 +454,7 @@ public class CollaboratorResourceTest {
 	}
 
 	@Test
-	@TestInfo("LPD-48130")
+	@TestInfo({"LPD-48130", "LPD-120840"})
 	public void testGetObjectEntryCollaboratorByEmailAddress()
 		throws Exception {
 
@@ -550,6 +551,8 @@ public class CollaboratorResourceTest {
 		Assert.assertEquals("User", jsonObject.getString("type"));
 		Assert.assertEquals(
 			String.valueOf(user.getUserId()), jsonObject.getString("id"));
+
+		_testGetObjectEntryCollaboratorByEmailAddressWithUnverifiedUser();
 	}
 
 	@Test
@@ -743,7 +746,7 @@ public class CollaboratorResourceTest {
 	}
 
 	@Test
-	@TestInfo({"LPD-48130", "LPD-110883"})
+	@TestInfo({"LPD-48130", "LPD-110883", "LPD-120840"})
 	public void testPostObjectEntryCollaboratorsPage() throws Exception {
 		JSONObject collaboratorJSONObject1 = _getUserCollaboratorJSONObject();
 		JSONObject collaboratorJSONObject2 =
@@ -1076,6 +1079,8 @@ public class CollaboratorResourceTest {
 				objectEntry.getObjectEntryId()));
 
 		_objectEntryLocalService.deleteObjectEntry(objectEntry);
+
+		_testPostObjectEntryCollaboratorsPageWithUnverifiedUser();
 	}
 
 	@Test
@@ -1109,7 +1114,7 @@ public class CollaboratorResourceTest {
 	}
 
 	@Test
-	@TestInfo("LPD-48130")
+	@TestInfo({"LPD-48130", "LPD-120840"})
 	public void testPutObjectEntryCollaboratorByEmailAddress()
 		throws Exception {
 
@@ -1204,6 +1209,8 @@ public class CollaboratorResourceTest {
 				_classNameLocalService.getClassNameId(
 					objectEntry.getModelClassName()),
 				objectEntry.getObjectEntryId()));
+
+		_testPutObjectEntryCollaboratorByEmailAddressWithUnverifiedUser();
 	}
 
 	@Test
@@ -1376,15 +1383,7 @@ public class CollaboratorResourceTest {
 		return user;
 	}
 
-	private User _addUser() throws Exception {
-		User user = UserTestUtil.addUser();
-
-		_users.add(user);
-
-		return user;
-	}
-
-	private User _addUser(String emailAddress) throws Exception {
+	private User _addUnverifiedUser(String emailAddress) throws Exception {
 		User user = UserTestUtil.addUser(
 			TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
 			StringPool.BLANK, emailAddress, RandomTestUtil.randomString(),
@@ -1395,6 +1394,22 @@ public class CollaboratorResourceTest {
 		_users.add(user);
 
 		return user;
+	}
+
+	private User _addUser() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		_users.add(user);
+
+		return _userLocalService.updateEmailAddressVerified(
+			user.getUserId(), true);
+	}
+
+	private User _addUser(String emailAddress) throws Exception {
+		User user = _addUnverifiedUser(emailAddress);
+
+		return _userLocalService.updateEmailAddressVerified(
+			user.getUserId(), true);
 	}
 
 	private UserGroup _addUserGroup() throws Exception {
@@ -1607,6 +1622,153 @@ public class CollaboratorResourceTest {
 		).put(
 			"type", "UserGroup"
 		);
+	}
+
+	private void _testGetObjectEntryCollaboratorByEmailAddressWithUnverifiedUser()
+		throws Exception {
+
+		ObjectEntry objectEntry = _addObjectEntry();
+
+		String emailAddress =
+			StringUtil.toLowerCase(RandomTestUtil.randomString()) +
+				"@liferay.com";
+
+		HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				_getEmailCollaboratorJSONObject(emailAddress)
+			).toString(),
+			StringBundler.concat(
+				_objectDefinition.getRESTContextPath(), StringPool.SLASH,
+				objectEntry.getObjectEntryId(), "/collaborators"),
+			Http.Method.POST);
+
+		_addUnverifiedUser(emailAddress);
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			null,
+			StringBundler.concat(
+				_objectDefinition.getRESTContextPath(), StringPool.SLASH,
+				objectEntry.getObjectEntryId(),
+				"/collaborators/by-email-address/", emailAddress),
+			Http.Method.GET);
+
+		Assert.assertEquals(emailAddress, jsonObject.getString("emailAddress"));
+		Assert.assertEquals("Email", jsonObject.getString("type"));
+	}
+
+	private void _testPostObjectEntryCollaboratorsPageWithUnverifiedUser()
+		throws Exception {
+
+		ObjectEntry objectEntry = _addObjectEntry();
+
+		String emailAddress =
+			StringUtil.toLowerCase(RandomTestUtil.randomString()) +
+				"@liferay.com";
+
+		HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				_getEmailCollaboratorJSONObject(emailAddress)
+			).toString(),
+			StringBundler.concat(
+				_objectDefinition.getRESTContextPath(), StringPool.SLASH,
+				objectEntry.getObjectEntryId(), "/collaborators"),
+			Http.Method.POST);
+
+		User user1 = _addUnverifiedUser(emailAddress);
+
+		User user2 = _addUnverifiedUser(
+			StringUtil.toLowerCase(RandomTestUtil.randomString()) +
+				"@liferay.com");
+
+		long classNameId = _classNameLocalService.getClassNameId(
+			objectEntry.getModelClassName());
+
+		_sharingEntryLocalService.addSharingEntry(
+			null, TestPropsValues.getUserId(), 0, 0, user2.getUserId(),
+			classNameId, objectEntry.getObjectEntryId(),
+			objectEntry.getGroupId(), true,
+			Arrays.asList(SharingEntryAction.VIEW), null,
+			ServiceContextTestUtil.getServiceContext());
+
+		HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.putAll(
+				_getEmailCollaboratorJSONObject(emailAddress),
+				_getEmailCollaboratorJSONObject(user2.getEmailAddress())
+			).toString(),
+			StringBundler.concat(
+				_objectDefinition.getRESTContextPath(), StringPool.SLASH,
+				objectEntry.getObjectEntryId(), "/collaborators"),
+			Http.Method.POST);
+
+		Ticket ticket = _fetchTicketByEmailAddress(
+			objectEntry.getModelClassName(), objectEntry.getObjectEntryId(),
+			emailAddress);
+
+		Assert.assertNotNull(
+			_sharingEntryLocalService.fetchSharingEntry(
+				ticket.getTicketId(), 0, 0, classNameId,
+				objectEntry.getObjectEntryId()));
+
+		Assert.assertNull(
+			_sharingEntryLocalService.fetchSharingEntry(
+				0, 0, user1.getUserId(), classNameId,
+				objectEntry.getObjectEntryId()));
+
+		Assert.assertNull(
+			_fetchTicketByEmailAddress(
+				objectEntry.getModelClassName(), objectEntry.getObjectEntryId(),
+				user2.getEmailAddress()));
+		Assert.assertNotNull(
+			_sharingEntryLocalService.fetchSharingEntry(
+				0, 0, user2.getUserId(), classNameId,
+				objectEntry.getObjectEntryId()));
+	}
+
+	private void _testPutObjectEntryCollaboratorByEmailAddressWithUnverifiedUser()
+		throws Exception {
+
+		User user = _addUnverifiedUser(
+			StringUtil.toLowerCase(RandomTestUtil.randomString()) +
+				"@liferay.com");
+
+		ObjectEntry objectEntry = _addObjectEntry();
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			_getEmailCollaboratorJSONObject(
+				user.getEmailAddress()
+			).toString(),
+			StringBundler.concat(
+				_objectDefinition.getRESTContextPath(), StringPool.SLASH,
+				objectEntry.getObjectEntryId(),
+				"/collaborators/by-email-address/", user.getEmailAddress()),
+			Http.Method.PUT);
+
+		Assert.assertEquals(
+			user.getEmailAddress(), jsonObject.getString("emailAddress"));
+		Assert.assertEquals("Email", jsonObject.getString("type"));
+
+		long classNameId = _classNameLocalService.getClassNameId(
+			objectEntry.getModelClassName());
+
+		Assert.assertNull(
+			_sharingEntryLocalService.fetchSharingEntry(
+				0, 0, user.getUserId(), classNameId,
+				objectEntry.getObjectEntryId()));
+
+		Ticket ticket = _fetchTicketByEmailAddress(
+			objectEntry.getModelClassName(), objectEntry.getObjectEntryId(),
+			user.getEmailAddress());
+
+		Assert.assertNotNull(ticket);
+
+		_userLocalService.updateEmailAddressVerified(user.getUserId(), true);
+
+		Assert.assertNull(
+			_ticketLocalService.fetchTicket(ticket.getTicketId()));
+		Assert.assertNotNull(
+			_sharingEntryLocalService.fetchSharingEntry(
+				0, 0, user.getUserId(), classNameId,
+				objectEntry.getObjectEntryId()));
 	}
 
 	private static final String[] _ASSERT_FIELD_NAMES = {
