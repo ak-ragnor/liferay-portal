@@ -185,6 +185,14 @@ public class WikiPageServiceTest {
 			_group, RoleConstants.SITE_MEMBER);
 
 		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				author, PermissionCheckerFactoryUtil.create(author))) {
+
+			Assert.assertEquals(
+				pendingPage,
+				_wikiPageService.getPageByPageId(pendingPage.getPageId()));
+		}
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
 				user, PermissionCheckerFactoryUtil.create(user))) {
 
 			Assert.assertEquals(
@@ -201,14 +209,6 @@ public class WikiPageServiceTest {
 				PrincipalException.MustHavePermission.class,
 				() -> _wikiPageService.getPageByPageId(
 					pendingPage.getPageId()));
-		}
-
-		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
-				author, PermissionCheckerFactoryUtil.create(author))) {
-
-			Assert.assertEquals(
-				pendingPage,
-				_wikiPageService.getPageByPageId(pendingPage.getPageId()));
 		}
 	}
 
@@ -471,6 +471,14 @@ public class WikiPageServiceTest {
 			_group, RoleConstants.SITE_MEMBER);
 
 		WikiPage pendingPage = _addPendingPage(author);
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				author, PermissionCheckerFactoryUtil.create(author))) {
+
+			String rss = _getPagesRSS(pendingPage.getTitle());
+
+			Assert.assertTrue(rss.contains(pendingPage.getContent()));
+		}
 
 		User user = UserTestUtil.addGroupUser(
 			_group, RoleConstants.SITE_MEMBER);
