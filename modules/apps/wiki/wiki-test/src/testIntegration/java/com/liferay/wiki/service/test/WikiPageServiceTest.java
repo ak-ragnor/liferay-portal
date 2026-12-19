@@ -9,11 +9,13 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -169,53 +171,52 @@ public class WikiPageServiceTest {
 	}
 
 	@Test
-	@TestInfo("LPD-116194")
-	public void testGetPagesRSS() throws Exception {
-		String approvedContent = RandomTestUtil.randomString();
+	@TestInfo("LPD-120797")
+	public void testGetPage() throws Exception {
+		User author = UserTestUtil.addGroupUser(
+			_group, RoleConstants.SITE_MEMBER);
 
-		ServiceContext serviceContext =
-			ServiceContextTestUtil.getServiceContext(_group.getGroupId());
+		WikiPage pendingPage = _addPendingPage(author);
 
-		WikiPage approvedPage = WikiTestUtil.addPage(
-			TestPropsValues.getUserId(), _node.getNodeId(),
-			RandomTestUtil.randomString(), approvedContent, true,
-			serviceContext);
+		WikiPage page = _wikiPageLocalService.getPage(
+			pendingPage.getNodeId(), pendingPage.getTitle());
 
-		String draftContent = RandomTestUtil.randomString();
-
-		WikiTestUtil.updatePage(
-			approvedPage, TestPropsValues.getUserId(), approvedPage.getTitle(),
-			draftContent, false, serviceContext);
-
-		String draftPageContent = RandomTestUtil.randomString();
-
-		WikiPage draftPage = WikiTestUtil.addPage(
-			TestPropsValues.getUserId(), _node.getNodeId(),
-			RandomTestUtil.randomString(), draftPageContent, false,
-			serviceContext);
-
-		String rss = _getPagesRSS(approvedPage.getTitle());
-
-		Assert.assertTrue(rss.contains(draftContent));
-
-		rss = _getPagesRSS(draftPage.getTitle());
-
-		Assert.assertTrue(rss.contains(draftPageContent));
-
-		User user = UserTestUtil.addUser();
+		User user = UserTestUtil.addGroupUser(
+			_group, RoleConstants.SITE_MEMBER);
 
 		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
 				user, PermissionCheckerFactoryUtil.create(user))) {
 
-			rss = _getPagesRSS(approvedPage.getTitle());
+			Assert.assertEquals(
+				page,
+				_wikiPageService.getPage(
+					page.getNodeId(), page.getTitle(), page.getVersion()));
 
-			Assert.assertTrue(rss.contains(approvedContent));
-			Assert.assertFalse(rss.contains(draftContent));
-
-			rss = _getPagesRSS(draftPage.getTitle());
-
-			Assert.assertFalse(rss.contains(draftPageContent));
+			Assert.assertThrows(
+				PrincipalException.MustHavePermission.class,
+				() -> _wikiPageService.getPage(
+					pendingPage.getNodeId(), pendingPage.getTitle(),
+					pendingPage.getVersion()));
+			Assert.assertThrows(
+				PrincipalException.MustHavePermission.class,
+				() -> _wikiPageService.getPageByPageId(
+					pendingPage.getPageId()));
 		}
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				author, PermissionCheckerFactoryUtil.create(author))) {
+
+			Assert.assertEquals(
+				pendingPage,
+				_wikiPageService.getPageByPageId(pendingPage.getPageId()));
+		}
+	}
+
+	@Test
+	@TestInfo({"LPD-116194", "LPD-120797"})
+	public void testGetPagesRSS() throws Exception {
+		_testGetPagesRSS();
+		_testGetPagesRSSWithPendingVersion();
 	}
 
 	@Test
@@ -270,45 +271,10 @@ public class WikiPageServiceTest {
 	}
 
 	@Test
-	@TestInfo("LPD-116205")
+	@TestInfo({"LPD-116205", "LPD-120797"})
 	public void testUpdatePage() throws Exception {
-		WikiPage page = WikiTestUtil.addPage(
-			_group.getGroupId(), _node.getNodeId(), false);
-
-		_user = UserTestUtil.addUser();
-
-		PrincipalException.MustHavePermission mustHavePermission =
-			Assert.assertThrows(
-				PrincipalException.MustHavePermission.class,
-				() -> _updatePage(page.getTitle()));
-
-		Assert.assertArrayEquals(
-			new String[] {ActionKeys.UPDATE}, mustHavePermission.actionId);
-		Assert.assertEquals(
-			page.getResourcePrimKey(), mustHavePermission.resourceId);
-		Assert.assertEquals(
-			WikiPage.class.getName(), mustHavePermission.resourceName);
-
-		String title = RandomTestUtil.randomString();
-
-		mustHavePermission = Assert.assertThrows(
-			PrincipalException.MustHavePermission.class,
-			() -> _updatePage(title));
-
-		Assert.assertArrayEquals(
-			new String[] {ActionKeys.ADD_PAGE}, mustHavePermission.actionId);
-		Assert.assertEquals(_node.getNodeId(), mustHavePermission.resourceId);
-		Assert.assertEquals(
-			WikiNode.class.getName(), mustHavePermission.resourceName);
-
-		Assert.assertNull(
-			_wikiPageLocalService.fetchPage(_node.getNodeId(), title));
-
-		_userLocalService.addGroupUser(_group.getGroupId(), _user);
-
-		WikiPage newPage = _updatePage(title);
-
-		Assert.assertEquals(_user.getUserId(), newPage.getUserId());
+		_testUpdatePage();
+		_testUpdatePageWithPendingVersion();
 	}
 
 	private WikiPage _addPage() throws Exception {
@@ -323,6 +289,27 @@ public class WikiPageServiceTest {
 				false, "creole", true, null, null,
 				ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 		}
+	}
+
+	private WikiPage _addPendingPage(User user) throws Exception {
+		WikiPage page = WikiTestUtil.addPage(
+			_group.getGroupId(), _node.getNodeId(), true);
+
+		_workflowDefinitionLinkLocalService.updateWorkflowDefinitionLink(
+			TestPropsValues.getUserId(), TestPropsValues.getCompanyId(),
+			_group.getGroupId(), WikiPage.class.getName(), 0, 0,
+			"Single Approver", 1);
+
+		WikiPage pendingPage = _wikiPageLocalService.updatePage(
+			user.getUserId(), page.getNodeId(), page.getTitle(),
+			page.getVersion(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), false, page.getFormat(),
+			page.getParentTitle(), page.getRedirectTitle(),
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		Assert.assertTrue(pendingPage.isPending());
+
+		return pendingPage;
 	}
 
 	private void _copyPageAttachments(WikiPage page, WikiPage templatePage)
@@ -431,6 +418,122 @@ public class WikiPageServiceTest {
 		_deleteTrashPageAttachments(unapprovedPage);
 	}
 
+	private void _testGetPagesRSS() throws Exception {
+		String approvedContent = RandomTestUtil.randomString();
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId());
+
+		WikiPage approvedPage = WikiTestUtil.addPage(
+			TestPropsValues.getUserId(), _node.getNodeId(),
+			RandomTestUtil.randomString(), approvedContent, true,
+			serviceContext);
+
+		String draftContent = RandomTestUtil.randomString();
+
+		WikiTestUtil.updatePage(
+			approvedPage, TestPropsValues.getUserId(), approvedPage.getTitle(),
+			draftContent, false, serviceContext);
+
+		String draftPageContent = RandomTestUtil.randomString();
+
+		WikiPage draftPage = WikiTestUtil.addPage(
+			TestPropsValues.getUserId(), _node.getNodeId(),
+			RandomTestUtil.randomString(), draftPageContent, false,
+			serviceContext);
+
+		String rss = _getPagesRSS(approvedPage.getTitle());
+
+		Assert.assertTrue(rss.contains(draftContent));
+
+		rss = _getPagesRSS(draftPage.getTitle());
+
+		Assert.assertTrue(rss.contains(draftPageContent));
+
+		User user = UserTestUtil.addUser();
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user, PermissionCheckerFactoryUtil.create(user))) {
+
+			rss = _getPagesRSS(approvedPage.getTitle());
+
+			Assert.assertTrue(rss.contains(approvedContent));
+			Assert.assertFalse(rss.contains(draftContent));
+
+			rss = _getPagesRSS(draftPage.getTitle());
+
+			Assert.assertFalse(rss.contains(draftPageContent));
+		}
+	}
+
+	private void _testGetPagesRSSWithPendingVersion() throws Exception {
+		User author = UserTestUtil.addGroupUser(
+			_group, RoleConstants.SITE_MEMBER);
+
+		WikiPage pendingPage = _addPendingPage(author);
+
+		User user = UserTestUtil.addGroupUser(
+			_group, RoleConstants.SITE_MEMBER);
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user, PermissionCheckerFactoryUtil.create(user))) {
+
+			String rss = _getPagesRSS(pendingPage.getTitle());
+
+			Assert.assertFalse(rss.contains(pendingPage.getContent()));
+		}
+	}
+
+	private void _testUpdatePage() throws Exception {
+		WikiPage page = WikiTestUtil.addPage(
+			_group.getGroupId(), _node.getNodeId(), false);
+
+		_user = UserTestUtil.addUser();
+
+		PrincipalException.MustHavePermission mustHavePermission =
+			Assert.assertThrows(
+				PrincipalException.MustHavePermission.class,
+				() -> _updatePage(page.getTitle()));
+
+		Assert.assertArrayEquals(
+			new String[] {ActionKeys.UPDATE}, mustHavePermission.actionId);
+		Assert.assertEquals(
+			page.getResourcePrimKey(), mustHavePermission.resourceId);
+		Assert.assertEquals(
+			WikiPage.class.getName(), mustHavePermission.resourceName);
+
+		String title = RandomTestUtil.randomString();
+
+		mustHavePermission = Assert.assertThrows(
+			PrincipalException.MustHavePermission.class,
+			() -> _updatePage(title));
+
+		Assert.assertArrayEquals(
+			new String[] {ActionKeys.ADD_PAGE}, mustHavePermission.actionId);
+		Assert.assertEquals(_node.getNodeId(), mustHavePermission.resourceId);
+		Assert.assertEquals(
+			WikiNode.class.getName(), mustHavePermission.resourceName);
+
+		Assert.assertNull(
+			_wikiPageLocalService.fetchPage(_node.getNodeId(), title));
+
+		_userLocalService.addGroupUser(_group.getGroupId(), _user);
+
+		WikiPage newPage = _updatePage(title);
+
+		Assert.assertEquals(_user.getUserId(), newPage.getUserId());
+	}
+
+	private void _testUpdatePageWithPendingVersion() throws Exception {
+		_user = UserTestUtil.addGroupUser(_group, RoleConstants.SITE_MEMBER);
+
+		WikiPage pendingPage = _addPendingPage(_user);
+
+		WikiPage page = _updatePage(pendingPage.getTitle());
+
+		Assert.assertTrue(page.isPending());
+	}
+
 	private WikiPage _updateDraftPage(WikiPage page) throws Exception {
 		return WikiTestUtil.updatePage(
 			page, _user.getUserId(), page.getTitle(),
@@ -468,5 +571,9 @@ public class WikiPageServiceTest {
 
 	@Inject
 	private WikiPageService _wikiPageService;
+
+	@Inject
+	private WorkflowDefinitionLinkLocalService
+		_workflowDefinitionLinkLocalService;
 
 }
