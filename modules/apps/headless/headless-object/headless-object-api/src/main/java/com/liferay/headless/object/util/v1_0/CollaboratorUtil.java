@@ -122,7 +122,10 @@ public class CollaboratorUtil {
 		User existingUser = userLocalService.fetchUserByEmailAddress(
 			companyId, emailAddress);
 
-		if (existingUser != null) {
+		if ((existingUser != null) &&
+			_isShareableToUser(
+				classNameId, classPK, sharingEntryService, existingUser)) {
+
 			_validateSharingEntry(
 				classNameId, classPK, emailAddress, sharingEntryService, user,
 				existingUser.getUserId());
@@ -209,7 +212,11 @@ public class CollaboratorUtil {
 				User existingUser = userLocalService.fetchUserByEmailAddress(
 					companyId, emailAddress);
 
-				if (existingUser != null) {
+				if ((existingUser != null) &&
+					_isShareableToUser(
+						classNameId, classPK, sharingEntryService,
+						existingUser)) {
+
 					_validateSharingEntry(
 						classNameId, classPK, emailAddress, sharingEntryService,
 						user, existingUser.getUserId());
@@ -420,8 +427,6 @@ public class CollaboratorUtil {
 					acceptLanguage, dtoConverter, dtoConverterRegistry,
 					sharingEntry, uriInfo, user);
 			}
-
-			throw new NoSuchModelException();
 		}
 
 		Ticket ticket = _fetchTicketByEmailAddress(
@@ -606,6 +611,25 @@ public class CollaboratorUtil {
 		return UserPermissionUtil.contains(
 			GuestOrUserUtil.getPermissionChecker(), user.getUserId(),
 			ActionKeys.VIEW);
+	}
+
+	private static boolean _isShareableToUser(
+			long classNameId, long classPK,
+			SharingEntryService sharingEntryService, User user)
+		throws Exception {
+
+		if (user.isEmailAddressVerified()) {
+			return true;
+		}
+
+		SharingEntry sharingEntry = sharingEntryService.fetchSharingEntry(
+			0, 0, user.getUserId(), classNameId, classPK);
+
+		if (sharingEntry != null) {
+			return true;
+		}
+
+		return false;
 	}
 
 	private static String _normalizeEmailAddress(String emailAddress) {
