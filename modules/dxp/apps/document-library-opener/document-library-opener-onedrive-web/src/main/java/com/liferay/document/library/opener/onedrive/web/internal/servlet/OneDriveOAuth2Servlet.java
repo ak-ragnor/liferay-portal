@@ -59,7 +59,8 @@ public class OneDriveOAuth2Servlet extends HttpServlet {
 		if (!OAuth2StateUtil.isValid(oAuth2State, httpServletRequest)) {
 			OAuth2StateUtil.cleanUp(httpServletRequest);
 
-			httpServletResponse.sendRedirect(oAuth2State.getFailureURL());
+			httpServletResponse.sendRedirect(
+				_getRedirect(httpServletRequest, oAuth2State.getFailureURL()));
 		}
 		else {
 			_requestAccessToken(
@@ -76,6 +77,18 @@ public class OneDriveOAuth2Servlet extends HttpServlet {
 		doGet(httpServletRequest, httpServletResponse);
 	}
 
+	private String _getRedirect(
+		HttpServletRequest httpServletRequest, String url) {
+
+		String redirect = _portal.escapeRedirect(url);
+
+		if (Validator.isNull(redirect)) {
+			return _portal.getPortalURL(httpServletRequest);
+		}
+
+		return redirect;
+	}
+
 	private void _requestAccessToken(
 			HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse, OAuth2State oAuth2State)
@@ -86,7 +99,8 @@ public class OneDriveOAuth2Servlet extends HttpServlet {
 		if (Validator.isNull(code)) {
 			OAuth2StateUtil.cleanUp(httpServletRequest);
 
-			httpServletResponse.sendRedirect(oAuth2State.getFailureURL());
+			httpServletResponse.sendRedirect(
+				_getRedirect(httpServletRequest, oAuth2State.getFailureURL()));
 		}
 		else {
 			try {
@@ -97,7 +111,9 @@ public class OneDriveOAuth2Servlet extends HttpServlet {
 
 				OAuth2StateUtil.cleanUp(httpServletRequest);
 
-				httpServletResponse.sendRedirect(oAuth2State.getSuccessURL());
+				httpServletResponse.sendRedirect(
+					_getRedirect(
+						httpServletRequest, oAuth2State.getSuccessURL()));
 			}
 			catch (OAuth2AccessTokenErrorResponse | SocketException exception) {
 				_log.error(exception);
@@ -106,7 +122,9 @@ public class OneDriveOAuth2Servlet extends HttpServlet {
 
 				SessionErrors.add(httpServletRequest, "externalServiceFailed");
 
-				httpServletResponse.sendRedirect(oAuth2State.getFailureURL());
+				httpServletResponse.sendRedirect(
+					_getRedirect(
+						httpServletRequest, oAuth2State.getFailureURL()));
 			}
 			catch (Exception exception) {
 				_log.error(exception);
@@ -115,7 +133,9 @@ public class OneDriveOAuth2Servlet extends HttpServlet {
 
 				SessionErrors.add(httpServletRequest, exception.getClass());
 
-				httpServletResponse.sendRedirect(oAuth2State.getFailureURL());
+				httpServletResponse.sendRedirect(
+					_getRedirect(
+						httpServletRequest, oAuth2State.getFailureURL()));
 			}
 		}
 	}
