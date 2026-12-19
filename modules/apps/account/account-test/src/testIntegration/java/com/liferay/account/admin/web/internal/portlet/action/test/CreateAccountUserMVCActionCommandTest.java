@@ -37,6 +37,8 @@ import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.TicketLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.servlet.SessionErrors;
+import com.liferay.portal.kernel.servlet.SessionMessages;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletActionRequest;
@@ -193,6 +195,8 @@ public class CreateAccountUserMVCActionCommandTest {
 
 		_userLocalService.deleteUser(user);
 
+		_testDoTransactionalCommandWithExistingUser();
+
 		_testDoTransactionalCommandWithUserInvitationTicket();
 	}
 
@@ -317,17 +321,36 @@ public class CreateAccountUserMVCActionCommandTest {
 			_getMockLiferayPortletActionRequest()
 		throws Exception {
 
+		return _getMockLiferayPortletActionRequest(_getThemeDisplay());
+	}
+
+	private MockLiferayPortletActionRequest _getMockLiferayPortletActionRequest(
+			ThemeDisplay themeDisplay)
+		throws Exception {
+
 		MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
 			new MockLiferayPortletActionRequest();
 
 		mockLiferayPortletActionRequest.setAttribute(
 			WebKeys.PORTLET_ID, AccountPortletKeys.ACCOUNT_USERS_REGISTRATION);
 		mockLiferayPortletActionRequest.setAttribute(
-			WebKeys.THEME_DISPLAY, _getThemeDisplay());
+			WebKeys.THEME_DISPLAY, themeDisplay);
 		mockLiferayPortletActionRequest.setPortletSession(
 			new MockPortletSession());
 
 		return mockLiferayPortletActionRequest;
+	}
+
+	private MockLiferayPortletActionRequest _getMockLiferayPortletActionRequest(
+			User user)
+		throws Exception {
+
+		ThemeDisplay themeDisplay = _getThemeDisplay();
+
+		themeDisplay.setSignedIn(true);
+		themeDisplay.setUser(user);
+
+		return _getMockLiferayPortletActionRequest(themeDisplay);
 	}
 
 	private ThemeDisplay _getThemeDisplay() throws Exception {
@@ -346,6 +369,70 @@ public class CreateAccountUserMVCActionCommandTest {
 		themeDisplay.setUser(TestPropsValues.getUser());
 
 		return themeDisplay;
+	}
+
+	private void _testDoTransactionalCommandWithExistingUser()
+		throws Exception {
+
+		User user = UserTestUtil.addUser();
+
+		Ticket ticket = _addInviteCollaboratorTicket(user.getEmailAddress());
+
+		SharingEntry sharingEntry = _addTicketSharingEntry(ticket);
+
+		MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
+			_getMockLiferayPortletActionRequest(UserTestUtil.addUser());
+
+		mockLiferayPortletActionRequest.setParameter(
+			"ticketKey", ticket.getKey());
+
+		ReflectionTestUtil.invoke(
+			_mvcActionCommand, "doTransactionalCommand",
+			new Class<?>[] {ActionRequest.class, ActionResponse.class},
+			mockLiferayPortletActionRequest,
+			new MockLiferayPortletActionResponse());
+
+		Assert.assertTrue(
+			SessionErrors.contains(
+				mockLiferayPortletActionRequest, PrincipalException.class));
+
+		Assert.assertNotNull(
+			_ticketLocalService.fetchTicket(ticket.getTicketId()));
+
+		sharingEntry = _sharingEntryLocalService.getSharingEntry(
+			sharingEntry.getSharingEntryId());
+
+		Assert.assertEquals(ticket.getTicketId(), sharingEntry.getToTicketId());
+		Assert.assertEquals(0, sharingEntry.getToUserId());
+
+		mockLiferayPortletActionRequest = _getMockLiferayPortletActionRequest(
+			user);
+
+		mockLiferayPortletActionRequest.setParameter(
+			"ticketKey", ticket.getKey());
+
+		ReflectionTestUtil.invoke(
+			_mvcActionCommand, "doTransactionalCommand",
+			new Class<?>[] {ActionRequest.class, ActionResponse.class},
+			mockLiferayPortletActionRequest,
+			new MockLiferayPortletActionResponse());
+
+		Assert.assertNull(
+			_ticketLocalService.fetchTicket(ticket.getTicketId()));
+
+		sharingEntry = _sharingEntryLocalService.getSharingEntry(
+			sharingEntry.getSharingEntryId());
+
+		Assert.assertEquals(0, sharingEntry.getToTicketId());
+		Assert.assertEquals(user.getUserId(), sharingEntry.getToUserId());
+
+		Assert.assertTrue(
+			SessionMessages.contains(
+				mockLiferayPortletActionRequest, "invitationAccepted"));
+
+		user = _userLocalService.getUser(user.getUserId());
+
+		Assert.assertTrue(user.isEmailAddressVerified());
 	}
 
 	private void _testDoTransactionalCommandWithUserInvitationTicket()
