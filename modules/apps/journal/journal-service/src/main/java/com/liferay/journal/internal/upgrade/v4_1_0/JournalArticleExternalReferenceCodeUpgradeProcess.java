@@ -5,6 +5,7 @@
 
 package com.liferay.journal.internal.upgrade.v4_1_0;
 
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.upgrade.UpgradeProcess;
 
 /**
@@ -18,6 +19,17 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 		if (!hasColumn("JournalArticle", "externalReferenceCode")) {
 			alterTableAddColumn(
 				"JournalArticle", "externalReferenceCode", "VARCHAR(75)");
+
+			runSQL(
+				StringBundler.concat(
+					"update JournalArticle set externalReferenceCode = ",
+					"(select max(JournalArticleResource.uuid_) from ",
+					"JournalArticleResource where ",
+					"JournalArticleResource.resourcePrimKey = ",
+					"JournalArticle.resourcePrimKey and ",
+					"JournalArticleResource.groupId = JournalArticle.groupId ",
+					"and JournalArticleResource.articleId = ",
+					"JournalArticle.articleId)"));
 
 			runSQL(
 				"update JournalArticle set externalReferenceCode = articleId " +
