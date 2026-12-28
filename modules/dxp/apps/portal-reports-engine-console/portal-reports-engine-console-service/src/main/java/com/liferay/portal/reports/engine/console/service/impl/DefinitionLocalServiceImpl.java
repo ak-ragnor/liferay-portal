@@ -14,11 +14,9 @@ import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
-import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.service.ResourceLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
-import com.liferay.portal.kernel.service.permission.ModelPermissions;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
@@ -187,23 +185,6 @@ public class DefinitionLocalServiceImpl extends DefinitionLocalServiceBaseImpl {
 		definition.setReportParameters(reportParameters);
 
 		definition = definitionPersistence.update(definition);
-
-		// Resources
-
-		ModelPermissions modelPermissions =
-			serviceContext.getModelPermissions();
-
-		if (modelPermissions == null) {
-			updateDefinitionResources(
-				definition, StringPool.EMPTY_ARRAY, StringPool.EMPTY_ARRAY);
-		}
-		else {
-			updateDefinitionResources(
-				definition,
-				modelPermissions.getActionIds(
-					RoleConstants.PLACEHOLDER_DEFAULT_GROUP_ROLE),
-				modelPermissions.getActionIds(RoleConstants.GUEST));
-		}
 
 		// Attachments
 
