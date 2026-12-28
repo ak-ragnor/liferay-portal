@@ -18,6 +18,7 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Organization;
 import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.ResourcePermission;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
@@ -32,6 +33,7 @@ import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
+import com.liferay.portal.kernel.service.permission.ModelPermissionsFactory;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -53,7 +55,9 @@ import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -1228,6 +1232,8 @@ public class BlogsEntryServiceTest {
 
 	@Test
 	public void testUpdateEntryWithUpdatePermission1() throws Exception {
+		_testUpdateEntryWithPermissions();
+
 		BlogsEntry entry = _addEntry();
 
 		_addResourcePermission(ActionKeys.UPDATE, _CLASS_NAME_BLOGS_ENTRY);
@@ -1420,6 +1426,23 @@ public class BlogsEntryServiceTest {
 		}
 	}
 
+	private Map<Long, Long> _getActionIdsMap(long entryId) throws Exception {
+		Map<Long, Long> actionIdsMap = new HashMap<>();
+
+		for (ResourcePermission resourcePermission :
+				_resourcePermissionLocalService.getResourcePermissions(
+					TestPropsValues.getCompanyId(), BlogsEntry.class.getName(),
+					ResourceConstants.SCOPE_INDIVIDUAL,
+					String.valueOf(entryId))) {
+
+			actionIdsMap.put(
+				resourcePermission.getRoleId(),
+				resourcePermission.getActionIds());
+		}
+
+		return actionIdsMap;
+	}
+
 	private void _removeOwnerResourcePermission(
 			String actionId, BlogsEntry entry)
 		throws Exception {
@@ -1546,6 +1569,64 @@ public class BlogsEntryServiceTest {
 					_group.getGroupId(), TestPropsValues.getUserId(),
 					statuses));
 		}
+	}
+
+	private void _testUpdateEntryWithPermissions() throws Exception {
+		_testUpdateEntryWithPermissions(
+			ServiceContextTestUtil.getServiceContext(
+				_group, _groupUser.getUserId()));
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group, _groupUser.getUserId());
+
+		serviceContext.setAddGroupPermissions(false);
+		serviceContext.setAddGuestPermissions(false);
+		serviceContext.setModelPermissions(
+			ModelPermissionsFactory.create(
+				new String[] {ActionKeys.VIEW}, new String[] {ActionKeys.VIEW},
+				BlogsEntry.class.getName()));
+
+		_testUpdateEntryWithPermissions(serviceContext);
+	}
+
+	private void _testUpdateEntryWithPermissions(ServiceContext serviceContext)
+		throws Exception {
+
+		ServiceContext draftServiceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group, TestPropsValues.getUserId());
+
+		draftServiceContext.setAddGroupPermissions(false);
+		draftServiceContext.setAddGuestPermissions(false);
+		draftServiceContext.setWorkflowAction(
+			WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		BlogsEntry blogsEntry = _addEntry(new Date(), draftServiceContext);
+
+		Assert.assertTrue(blogsEntry.isDraft());
+
+		_addResourcePermission(ActionKeys.UPDATE, _CLASS_NAME_BLOGS_ENTRY);
+
+		Map<Long, Long> actionIdsMap = _getActionIdsMap(
+			blogsEntry.getEntryId());
+
+		serviceContext.setAttribute("addEntryResources", Boolean.TRUE);
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				_groupUser, _permissionChecker)) {
+
+			blogsEntry = _blogsEntryService.updateEntry(
+				blogsEntry.getEntryId(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(), 1, 1, 1990, 1, 1, true, false,
+				new String[0], RandomTestUtil.randomString(), null, null,
+				serviceContext);
+		}
+
+		Assert.assertTrue(blogsEntry.isApproved());
+		Assert.assertEquals(
+			actionIdsMap, _getActionIdsMap(blogsEntry.getEntryId()));
 	}
 
 	private void _updateEntry(long entryId) throws PortalException {

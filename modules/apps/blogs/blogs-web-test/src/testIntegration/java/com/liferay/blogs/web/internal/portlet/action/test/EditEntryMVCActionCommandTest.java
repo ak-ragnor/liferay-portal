@@ -12,8 +12,15 @@ import com.liferay.blogs.service.BlogsEntryService;
 import com.liferay.friendly.url.exception.FriendlyURLLocalizationUrlTitleException;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
@@ -31,6 +38,7 @@ import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -151,6 +159,8 @@ public class EditEntryMVCActionCommandTest {
 				mockLiferayPortletActionRequest,
 				FriendlyURLLocalizationUrlTitleException.
 					MustNotHaveTrailingSlash.class));
+
+		_testUpdateEntryWithOwnerPermissions();
 	}
 
 	private BlogsEntry _addBlogEntry(String title) throws Exception {
@@ -197,8 +207,11 @@ public class EditEntryMVCActionCommandTest {
 		themeDisplay.setCompany(
 			_companyLocalService.fetchCompany(TestPropsValues.getCompanyId()));
 
+		themeDisplay.setPermissionChecker(
+			PermissionThreadLocal.getPermissionChecker());
 		themeDisplay.setRequest(
 			mockLiferayPortletActionRequest.getHttpServletRequest());
+		themeDisplay.setScopeGroupId(_group.getGroupId());
 		themeDisplay.setSiteGroupId(_group.getGroupId());
 		themeDisplay.setUser(TestPropsValues.getUser());
 
@@ -206,6 +219,60 @@ public class EditEntryMVCActionCommandTest {
 			WebKeys.THEME_DISPLAY, themeDisplay);
 
 		return mockLiferayPortletActionRequest;
+	}
+
+	private boolean _hasGuestViewPermission(BlogsEntry blogsEntry)
+		throws Exception {
+
+		Role role = _roleLocalService.getRole(
+			blogsEntry.getCompanyId(), RoleConstants.GUEST);
+
+		return _resourcePermissionLocalService.hasResourcePermission(
+			blogsEntry.getCompanyId(), BlogsEntry.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(blogsEntry.getEntryId()), role.getRoleId(),
+			ActionKeys.VIEW);
+	}
+
+	private void _testUpdateEntryWithOwnerPermissions() throws Exception {
+		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		BlogsEntry blogsEntry = _addBlogEntry(RandomTestUtil.randomString());
+
+		Assert.assertTrue(blogsEntry.isDraft());
+		Assert.assertTrue(_hasGuestViewPermission(blogsEntry));
+
+		ReflectionTestUtil.invoke(
+			_mvcActionCommand, "_updateEntry",
+			new Class<?>[] {ActionRequest.class},
+			_getMockLiferayPortletActionRequest(
+				HashMapBuilder.put(
+					Constants.CMD, Constants.UPDATE
+				).put(
+					"addEntryResources", StringPool.TRUE
+				).put(
+					"content", blogsEntry.getContent()
+				).put(
+					"displayDateDay", "1"
+				).put(
+					"displayDateMonth", "1"
+				).put(
+					"displayDateYear", "1990"
+				).put(
+					"entryId", String.valueOf(blogsEntry.getEntryId())
+				).put(
+					"inputPermissionsViewRole", RoleConstants.OWNER
+				).put(
+					"title", blogsEntry.getTitle()
+				).put(
+					"workflowAction",
+					String.valueOf(WorkflowConstants.ACTION_PUBLISH)
+				).build()));
+
+		blogsEntry = _blogsEntryService.getEntry(blogsEntry.getEntryId());
+
+		Assert.assertTrue(blogsEntry.isApproved());
+		Assert.assertFalse(_hasGuestViewPermission(blogsEntry));
 	}
 
 	@Inject
@@ -221,6 +288,12 @@ public class EditEntryMVCActionCommandTest {
 		filter = "component.name=com.liferay.blogs.web.internal.portlet.action.EditEntryMVCActionCommand"
 	)
 	private MVCActionCommand _mvcActionCommand;
+
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	private ServiceContext _serviceContext;
 
