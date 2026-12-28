@@ -38,7 +38,6 @@ import com.liferay.portal.kernel.search.filter.Filter;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.PermissionService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
-import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.permission.ModelPermissions;
@@ -273,7 +272,7 @@ public class NotificationTemplateResourceImpl
 
 		notificationContext.setCompanyId(contextCompany.getCompanyId());
 		notificationContext.setModelPermissions(
-			_toModelPermissions(notificationTemplate, 0));
+			_toModelPermissions(notificationTemplate));
 
 		NotificationRecipient notificationRecipient =
 			NotificationUtil.toNotificationRecipient(0, contextUser);
@@ -381,7 +380,7 @@ public class NotificationTemplateResourceImpl
 
 		notificationContext.setCompanyId(contextCompany.getCompanyId());
 		notificationContext.setModelPermissions(
-			_toModelPermissions(notificationTemplate, notificationTemplateId));
+			_toModelPermissions(notificationTemplate));
 
 		NotificationRecipient notificationRecipient =
 			NotificationUtil.toNotificationRecipient(
@@ -490,8 +489,7 @@ public class NotificationTemplateResourceImpl
 	}
 
 	private ModelPermissions _toModelPermissions(
-			NotificationTemplate notificationTemplate,
-			long notificationTemplateId)
+			NotificationTemplate notificationTemplate)
 		throws Exception {
 
 		if (notificationTemplate.getPermissions() == null) {
@@ -500,9 +498,8 @@ public class NotificationTemplateResourceImpl
 
 		return ModelPermissionsUtil.toModelPermissions(
 			contextCompany.getCompanyId(),
-			notificationTemplate.getPermissions(), notificationTemplateId,
+			notificationTemplate.getPermissions(),
 			com.liferay.notification.model.NotificationTemplate.class.getName(),
-			_resourceActionLocalService, _resourcePermissionLocalService,
 			_roleLocalService);
 	}
 
@@ -720,9 +717,6 @@ public class NotificationTemplateResourceImpl
 
 	@Reference
 	private ResourceActionLocalService _resourceActionLocalService;
-
-	@Reference
-	private ResourcePermissionLocalService _resourcePermissionLocalService;
 
 	@Reference
 	private RoleLocalService _roleLocalService;
