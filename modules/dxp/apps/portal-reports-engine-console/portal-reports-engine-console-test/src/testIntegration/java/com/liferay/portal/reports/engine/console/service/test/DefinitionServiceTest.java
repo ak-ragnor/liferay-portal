@@ -9,22 +9,30 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.ResourcePermission;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalServiceUtil;
 import com.liferay.portal.kernel.service.RoleLocalServiceUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
+import com.liferay.portal.kernel.service.permission.ModelPermissions;
 import com.liferay.portal.kernel.service.permission.ModelPermissionsFactory;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.reports.engine.console.model.Definition;
@@ -34,6 +42,7 @@ import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 
 import java.io.InputStream;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -113,6 +122,15 @@ public class DefinitionServiceTest {
 			_guestPermissionChecker, 0, 5);
 
 		Assert.assertEquals(definitions.toString(), 5, definitions.size());
+	}
+
+	@Test
+	public void testUpdateDefinition() throws Exception {
+		_testUpdateDefinition(
+			ModelPermissionsFactory.create(
+				new String[] {ActionKeys.VIEW}, new String[] {ActionKeys.VIEW},
+				Definition.class.getName()));
+		_testUpdateDefinition(null);
 	}
 
 	protected List<Definition> getDefinitions(
@@ -202,6 +220,79 @@ public class DefinitionServiceTest {
 
 		_guestPermissionChecker = PermissionCheckerFactoryUtil.create(
 			guestUser);
+	}
+
+	private Map<Long, Long> _getActionIdsMap(long definitionId)
+		throws Exception {
+
+		Map<Long, Long> actionIdsMap = new HashMap<>();
+
+		for (ResourcePermission resourcePermission :
+				ResourcePermissionLocalServiceUtil.getResourcePermissions(
+					TestPropsValues.getCompanyId(), Definition.class.getName(),
+					ResourceConstants.SCOPE_INDIVIDUAL,
+					String.valueOf(definitionId))) {
+
+			actionIdsMap.put(
+				resourcePermission.getRoleId(),
+				resourcePermission.getActionIds());
+		}
+
+		return actionIdsMap;
+	}
+
+	private void _testUpdateDefinition(ModelPermissions modelPermissions)
+		throws Exception {
+
+		List<Definition> definitions = getDefinitions(
+			_adminPermissionChecker, 0, 1);
+
+		Definition definition = definitions.get(0);
+
+		Role siteMemberRole = RoleLocalServiceUtil.getRole(
+			TestPropsValues.getCompanyId(), RoleConstants.SITE_MEMBER);
+
+		ResourcePermissionLocalServiceUtil.setResourcePermissions(
+			TestPropsValues.getCompanyId(), Definition.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(definition.getDefinitionId()),
+			siteMemberRole.getRoleId(),
+			new String[] {ActionKeys.DELETE, ActionKeys.VIEW});
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		ResourcePermissionLocalServiceUtil.setResourcePermissions(
+			TestPropsValues.getCompanyId(), Definition.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(definition.getDefinitionId()), role.getRoleId(),
+			new String[] {ActionKeys.UPDATE, ActionKeys.VIEW});
+
+		User user = UserTestUtil.addUser();
+
+		UserLocalServiceUtil.addRoleUser(role.getRoleId(), user.getUserId());
+
+		Map<Long, Long> actionIdsMap = _getActionIdsMap(
+			definition.getDefinitionId());
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), user.getUserId());
+
+		serviceContext.setAddGroupPermissions(false);
+		serviceContext.setAddGuestPermissions(false);
+		serviceContext.setModelPermissions(modelPermissions);
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user, PermissionCheckerFactoryUtil.create(user))) {
+
+			DefinitionServiceUtil.updateDefinition(
+				definition.getDefinitionId(), definition.getNameMap(),
+				definition.getDescriptionMap(), definition.getSourceId(),
+				definition.getReportParameters(), null, null, serviceContext);
+		}
+
+		Assert.assertEquals(
+			actionIdsMap, _getActionIdsMap(definition.getDefinitionId()));
 	}
 
 	private static final String[] _DEFINITION_GROUP_PERMISSIONS = {
