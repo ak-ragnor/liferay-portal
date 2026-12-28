@@ -619,17 +619,7 @@ public class AssetVocabularyLocalServiceImpl
 				vocabulary.getStatus(),
 				() -> WorkflowConstants.STATUS_APPROVED));
 
-		vocabulary = assetVocabularyPersistence.update(vocabulary);
-
-		if (serviceContext.isAddGroupPermissions() ||
-			serviceContext.isAddGuestPermissions()) {
-
-			addVocabularyResources(
-				vocabulary, serviceContext.isAddGroupPermissions(),
-				serviceContext.isAddGuestPermissions());
-		}
-
-		return vocabulary;
+		return assetVocabularyPersistence.update(vocabulary);
 	}
 
 	protected SearchContext buildSearchContext(
