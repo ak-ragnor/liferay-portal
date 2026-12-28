@@ -54,6 +54,7 @@ import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.SearchContextTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -70,6 +71,7 @@ import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portlet.asset.util.AssetVocabularySettingsHelper;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -776,6 +778,8 @@ public class AssetVocabularyServiceTest {
 				Assert.assertNotNull(principalException);
 			}
 		}
+
+		_testUpdateVocabularyWithPermissions();
 	}
 
 	@Test
@@ -834,6 +838,26 @@ public class AssetVocabularyServiceTest {
 		}
 	}
 
+	private Map<Long, Long> _getActionIdsMap(long vocabularyId)
+		throws Exception {
+
+		Map<Long, Long> actionIdsMap = new HashMap<>();
+
+		for (ResourcePermission resourcePermission :
+				_resourcePermissionLocalService.getResourcePermissions(
+					TestPropsValues.getCompanyId(),
+					AssetVocabulary.class.getName(),
+					ResourceConstants.SCOPE_INDIVIDUAL,
+					String.valueOf(vocabularyId))) {
+
+			actionIdsMap.put(
+				resourcePermission.getRoleId(),
+				resourcePermission.getActionIds());
+		}
+
+		return actionIdsMap;
+	}
+
 	private void _testAddVocabulary(String primKey, String roleName)
 		throws Exception {
 
@@ -888,6 +912,52 @@ public class AssetVocabularyServiceTest {
 				Assert.assertNotNull(principalException);
 			}
 		}
+	}
+
+	private void _testUpdateVocabularyWithPermissions() throws Exception {
+		AssetVocabulary assetVocabulary = AssetTestUtil.addVocabulary(
+			_group.getGroupId(), RandomTestUtil.randomString());
+
+		Role guestRole = _roleLocalService.getRole(
+			_group.getCompanyId(), RoleConstants.GUEST);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			_group.getCompanyId(), AssetVocabulary.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(assetVocabulary.getVocabularyId()),
+			guestRole.getRoleId(), new String[0]);
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			_group.getCompanyId(), AssetVocabulary.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(assetVocabulary.getVocabularyId()), role.getRoleId(),
+			new String[] {ActionKeys.UPDATE, ActionKeys.VIEW});
+
+		User user = UserTestUtil.addUser();
+
+		UserLocalServiceUtil.addRoleUser(role.getRoleId(), user.getUserId());
+
+		Map<Long, Long> actionIdsMap = _getActionIdsMap(
+			assetVocabulary.getVocabularyId());
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user, PermissionCheckerFactoryUtil.create(user))) {
+
+			_assetVocabularyService.updateVocabulary(
+				assetVocabulary.getExternalReferenceCode(),
+				assetVocabulary.getVocabularyId(), null,
+				assetVocabulary.getTitleMap(),
+				assetVocabulary.getDescriptionMap(),
+				assetVocabulary.getSettings(),
+				assetVocabulary.getVisibilityType(),
+				ServiceContextTestUtil.getServiceContext(
+					_group.getGroupId(), user.getUserId()));
+		}
+
+		Assert.assertEquals(
+			actionIdsMap, _getActionIdsMap(assetVocabulary.getVocabularyId()));
 	}
 
 	@Inject

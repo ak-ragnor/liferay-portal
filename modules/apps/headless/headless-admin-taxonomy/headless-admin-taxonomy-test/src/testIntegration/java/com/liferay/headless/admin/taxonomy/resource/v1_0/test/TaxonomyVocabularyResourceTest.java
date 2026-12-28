@@ -32,14 +32,20 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.lazy.referencing.LazyReferencingThreadLocal;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.DataGuard;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
@@ -65,6 +71,7 @@ import java.util.function.Function;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.junit.function.ThrowingRunnable;
 import org.junit.runner.RunWith;
 
 /**
@@ -319,6 +326,8 @@ public class TaxonomyVocabularyResourceTest
 
 			Assert.assertEquals("FORBIDDEN", problem.getStatus());
 		}
+
+		_testPatchTaxonomyVocabularyWithViewableBy();
 	}
 
 	@Test
@@ -379,6 +388,7 @@ public class TaxonomyVocabularyResourceTest
 		}
 
 		_testPutTaxonomyVocabularyUpdatesEmptyVocabulary();
+		_testPutTaxonomyVocabularyWithViewableBy();
 		_testPutTaxonomyVocabularyWithoutDescription();
 	}
 
@@ -447,12 +457,62 @@ public class TaxonomyVocabularyResourceTest
 		return testGetAssetLibraryTaxonomyVocabularyByExternalReferenceCode_addTaxonomyVocabulary();
 	}
 
+	private void _assertForbidden(ThrowingRunnable throwingRunnable) {
+		Problem.ProblemException problemException = Assert.assertThrows(
+			Problem.ProblemException.class, throwingRunnable);
+
+		Problem problem = problemException.getProblem();
+
+		Assert.assertEquals("FORBIDDEN", problem.getStatus());
+	}
+
 	private <T> void _assertSingletonArrayEquals(
 		T[] array, long expected, Function<T, Long> function) {
 
 		Assert.assertEquals(Long.valueOf(expected), function.apply(array[0]));
 
 		Assert.assertEquals(Arrays.toString(array), 1, array.length);
+	}
+
+	private TaxonomyVocabularyResource
+			_getTaxonomyVocabularyResourceWithUpdatePermission(long primKey)
+		throws Exception {
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			testCompany.getCompanyId(), AssetVocabulary.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL, String.valueOf(primKey),
+			role.getRoleId(),
+			new String[] {ActionKeys.UPDATE, ActionKeys.VIEW});
+
+		String password = RandomTestUtil.randomString();
+
+		User user = UserTestUtil.addUser(testCompany, password);
+
+		_userLocalService.addRoleUser(role.getRoleId(), user.getUserId());
+
+		return TaxonomyVocabularyResource.builder(
+		).authentication(
+			user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
+	private boolean _hasViewPermission(long primKey, String roleName)
+		throws Exception {
+
+		Role role = _roleLocalService.getRole(
+			testCompany.getCompanyId(), roleName);
+
+		return _resourcePermissionLocalService.hasResourcePermission(
+			testCompany.getCompanyId(), AssetVocabulary.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL, String.valueOf(primKey),
+			role.getRoleId(), ActionKeys.VIEW);
 	}
 
 	private Project _randomProject() throws Exception {
@@ -695,6 +755,43 @@ public class TaxonomyVocabularyResourceTest
 				postTaxonomyVocabulary.getId());
 
 		Assert.assertNull(getTaxonomyVocabulary.getPermissions());
+	}
+
+	private void _testPatchTaxonomyVocabularyWithViewableBy() throws Exception {
+		TaxonomyVocabulary randomTaxonomyVocabulary =
+			randomTaxonomyVocabulary();
+
+		randomTaxonomyVocabulary.setViewableBy(
+			TaxonomyVocabulary.ViewableBy.OWNER);
+
+		TaxonomyVocabulary postTaxonomyVocabulary =
+			taxonomyVocabularyResource.postSiteTaxonomyVocabulary(
+				testGroup.getGroupId(), randomTaxonomyVocabulary);
+
+		TaxonomyVocabularyResource updateTaxonomyVocabularyResource =
+			_getTaxonomyVocabularyResourceWithUpdatePermission(
+				postTaxonomyVocabulary.getId());
+
+		updateTaxonomyVocabularyResource.patchTaxonomyVocabulary(
+			postTaxonomyVocabulary.getId(), randomTaxonomyVocabulary);
+
+		randomTaxonomyVocabulary.setViewableBy(
+			TaxonomyVocabulary.ViewableBy.ANYONE);
+
+		_assertForbidden(
+			() -> updateTaxonomyVocabularyResource.patchTaxonomyVocabulary(
+				postTaxonomyVocabulary.getId(), randomTaxonomyVocabulary));
+
+		Assert.assertFalse(
+			_hasViewPermission(
+				postTaxonomyVocabulary.getId(), RoleConstants.GUEST));
+
+		taxonomyVocabularyResource.patchTaxonomyVocabulary(
+			postTaxonomyVocabulary.getId(), randomTaxonomyVocabulary);
+
+		Assert.assertTrue(
+			_hasViewPermission(
+				postTaxonomyVocabulary.getId(), RoleConstants.GUEST));
 	}
 
 	private void _testPostSiteTaxonomyVocabulary() throws Exception {
@@ -993,6 +1090,43 @@ public class TaxonomyVocabularyResourceTest
 			assetVocabulary.getVisibilityType());
 	}
 
+	private void _testPutTaxonomyVocabularyWithViewableBy() throws Exception {
+		TaxonomyVocabulary randomTaxonomyVocabulary =
+			randomTaxonomyVocabulary();
+
+		randomTaxonomyVocabulary.setViewableBy(
+			TaxonomyVocabulary.ViewableBy.OWNER);
+
+		TaxonomyVocabulary postTaxonomyVocabulary =
+			taxonomyVocabularyResource.postSiteTaxonomyVocabulary(
+				testGroup.getGroupId(), randomTaxonomyVocabulary);
+
+		TaxonomyVocabularyResource updateTaxonomyVocabularyResource =
+			_getTaxonomyVocabularyResourceWithUpdatePermission(
+				postTaxonomyVocabulary.getId());
+
+		updateTaxonomyVocabularyResource.putTaxonomyVocabulary(
+			postTaxonomyVocabulary.getId(), randomTaxonomyVocabulary);
+
+		randomTaxonomyVocabulary.setViewableBy(
+			TaxonomyVocabulary.ViewableBy.ANYONE);
+
+		_assertForbidden(
+			() -> updateTaxonomyVocabularyResource.putTaxonomyVocabulary(
+				postTaxonomyVocabulary.getId(), randomTaxonomyVocabulary));
+
+		Assert.assertFalse(
+			_hasViewPermission(
+				postTaxonomyVocabulary.getId(), RoleConstants.GUEST));
+
+		taxonomyVocabularyResource.putTaxonomyVocabulary(
+			postTaxonomyVocabulary.getId(), randomTaxonomyVocabulary);
+
+		Assert.assertTrue(
+			_hasViewPermission(
+				postTaxonomyVocabulary.getId(), RoleConstants.GUEST));
+	}
+
 	private void _testPutTaxonomyVocabularyWithoutDescription()
 		throws Exception {
 
@@ -1038,6 +1172,12 @@ public class TaxonomyVocabularyResourceTest
 
 	@Inject
 	private GroupLocalService _groupLocalService;
+
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	@Inject
 	private UserLocalService _userLocalService;
