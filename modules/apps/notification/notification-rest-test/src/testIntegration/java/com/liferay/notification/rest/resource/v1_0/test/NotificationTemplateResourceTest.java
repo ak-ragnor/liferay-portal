@@ -38,6 +38,7 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.UserGroup;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
@@ -254,6 +255,7 @@ public class NotificationTemplateResourceTest
 		_testPutNotificationTemplateWithObjectDefinition();
 		_testPutNotificationTemplateWithPermissions();
 		_testPutNotificationTemplateWithRecipientsWithoutViewPermission();
+		_testPutNotificationTemplateWithUpdatePermission();
 	}
 
 	@Override
@@ -1754,6 +1756,86 @@ public class NotificationTemplateResourceTest
 		);
 	}
 
+	private void _testPutNotificationTemplateWithUpdatePermission()
+		throws Exception {
+
+		NotificationTemplate notificationTemplate = _addNotificationTemplate(
+			randomNotificationTemplate());
+
+		Role guestRole = _roleLocalService.getRole(
+			testCompany.getCompanyId(), RoleConstants.GUEST);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			testCompany.getCompanyId(),
+			com.liferay.notification.model.NotificationTemplate.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(notificationTemplate.getId()), guestRole.getRoleId(),
+			new String[] {ActionKeys.VIEW});
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_roles.add(role);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			testCompany.getCompanyId(),
+			com.liferay.notification.model.NotificationTemplate.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(notificationTemplate.getId()), role.getRoleId(),
+			new String[] {ActionKeys.UPDATE, ActionKeys.VIEW});
+
+		String password = RandomTestUtil.randomString();
+
+		User user = UserTestUtil.addUser(testCompany, password);
+
+		_users.add(user);
+
+		_userLocalService.addRoleUser(role.getRoleId(), user.getUserId());
+
+		JSONObject jsonObject = _getNotificationTemplateJSONObject(
+			RoleConstants.GUEST);
+
+		jsonObject.remove("permissions");
+
+		HTTPTestUtil.customize(
+		).withCredentials(
+			user.getEmailAddress(), password
+		).apply(
+			() -> {
+				Assert.assertEquals(
+					200,
+					HTTPTestUtil.invokeToHttpCode(
+						jsonObject.toString(),
+						"notification/v1.0/notification-templates/" +
+							notificationTemplate.getId(),
+						Http.Method.PUT));
+				Assert.assertEquals(
+					403,
+					HTTPTestUtil.invokeToHttpCode(
+						jsonObject.put(
+							"permissions",
+							JSONUtil.putAll(
+								JSONUtil.put(
+									"actionIds", new String[0]
+								).put(
+									"roleName", RoleConstants.GUEST
+								))
+						).toString(),
+						"notification/v1.0/notification-templates/" +
+							notificationTemplate.getId(),
+						Http.Method.PUT));
+			}
+		);
+
+		Assert.assertTrue(
+			_resourcePermissionLocalService.hasResourcePermission(
+				testCompany.getCompanyId(),
+				com.liferay.notification.model.NotificationTemplate.class.
+					getName(),
+				ResourceConstants.SCOPE_INDIVIDUAL,
+				String.valueOf(notificationTemplate.getId()),
+				guestRole.getRoleId(), ActionKeys.VIEW));
+	}
+
 	private JSONObject _toEmailRecipientJSONObject(
 		String from, JSONObject fromNameJSONObject, Object to, String toType) {
 
@@ -1863,6 +1945,9 @@ public class NotificationTemplateResourceTest
 
 	@DeleteAfterTestRun
 	private ObjectDefinition _objectDefinition;
+
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
 
 	@DeleteAfterTestRun
 	private Role _role;
