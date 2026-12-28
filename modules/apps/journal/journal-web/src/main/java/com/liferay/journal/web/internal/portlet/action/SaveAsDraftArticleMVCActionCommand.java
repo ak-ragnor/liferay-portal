@@ -24,6 +24,8 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.portlet.JSONPortletResponseUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseMVCActionCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
+import com.liferay.portal.kernel.service.ResourcePermissionService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.Localization;
@@ -132,7 +134,7 @@ public class SaveAsDraftArticleMVCActionCommand extends BaseMVCActionCommand {
 			actionName, _ddmFormValuesFactory, _ddmFormValuesToFieldsConverter,
 			_ddmStructureLocalService, _journalArticleService,
 			_journalConverter, _journalHelper, _localization, _portal,
-			actionRequest);
+			actionRequest, _resourcePermissionService, _roleLocalService);
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(
@@ -161,5 +163,11 @@ public class SaveAsDraftArticleMVCActionCommand extends BaseMVCActionCommand {
 
 	@Reference
 	private Portal _portal;
+
+	@Reference
+	private ResourcePermissionService _resourcePermissionService;
+
+	@Reference
+	private RoleLocalService _roleLocalService;
 
 }

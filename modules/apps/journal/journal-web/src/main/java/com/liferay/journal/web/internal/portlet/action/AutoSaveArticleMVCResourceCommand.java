@@ -45,6 +45,8 @@ import com.liferay.portal.kernel.model.ModelHintsUtil;
 import com.liferay.portal.kernel.portlet.JSONPortletResponseUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseMVCResourceCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
+import com.liferay.portal.kernel.service.ResourcePermissionService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.upload.FileItem;
 import com.liferay.portal.kernel.upload.LiferayFileItemException;
@@ -111,7 +113,8 @@ public class AutoSaveArticleMVCResourceCommand extends BaseMVCResourceCommand {
 				actionName, _ddmFormValuesFactory,
 				_ddmFormValuesToFieldsConverter, _ddmStructureLocalService,
 				_journalArticleService, _journalConverter, _journalHelper,
-				_localization, _portal, resourceRequest);
+				_localization, _portal, resourceRequest,
+				_resourcePermissionService, _roleLocalService);
 
 			Date modifiedDate = article.getModifiedDate();
 
@@ -403,5 +406,11 @@ public class AutoSaveArticleMVCResourceCommand extends BaseMVCResourceCommand {
 
 	@Reference
 	private Portal _portal;
+
+	@Reference
+	private ResourcePermissionService _resourcePermissionService;
+
+	@Reference
+	private RoleLocalService _roleLocalService;
 
 }

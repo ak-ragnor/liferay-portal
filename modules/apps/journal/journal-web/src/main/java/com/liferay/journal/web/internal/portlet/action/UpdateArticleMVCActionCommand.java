@@ -34,6 +34,8 @@ import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
 import com.liferay.portal.kernel.servlet.MultiSessionMessages;
@@ -115,7 +117,7 @@ public class UpdateArticleMVCActionCommand extends BaseMVCActionCommand {
 			actionName, _ddmFormValuesFactory, _ddmFormValuesToFieldsConverter,
 			_ddmStructureLocalService, _journalArticleService,
 			_journalConverter, _journalHelper, _localization, _portal,
-			actionRequest);
+			actionRequest, _resourcePermissionService, _roleLocalService);
 
 		if (!tempOldUrlTitle.equals(article.getUrlTitle())) {
 			oldUrlTitle = tempOldUrlTitle;
@@ -641,5 +643,11 @@ public class UpdateArticleMVCActionCommand extends BaseMVCActionCommand {
 
 	@Reference
 	private Portal _portal;
+
+	@Reference
+	private ResourcePermissionService _resourcePermissionService;
+
+	@Reference
+	private RoleLocalService _roleLocalService;
 
 }

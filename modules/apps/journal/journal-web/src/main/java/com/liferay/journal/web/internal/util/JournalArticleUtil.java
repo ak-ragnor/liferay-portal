@@ -18,18 +18,27 @@ import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.service.JournalArticleService;
 import com.liferay.journal.util.JournalConverter;
 import com.liferay.journal.util.JournalHelper;
+import com.liferay.journal.web.internal.security.permission.resource.JournalArticlePermission;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
+import com.liferay.portal.kernel.service.ResourcePermissionService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
+import com.liferay.portal.kernel.service.permission.ModelPermissions;
 import com.liferay.portal.kernel.upload.LiferayFileItemException;
 import com.liferay.portal.kernel.upload.UploadException;
 import com.liferay.portal.kernel.upload.UploadPortletRequest;
 import com.liferay.portal.kernel.util.CalendarFactoryUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.Localization;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
@@ -37,7 +46,6 @@ import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
-import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import jakarta.portlet.PortletRequest;
 
@@ -46,7 +54,6 @@ import java.io.File;
 import java.util.Calendar;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * @author Mikel Lorza
@@ -60,7 +67,9 @@ public class JournalArticleUtil {
 			JournalArticleService journalArticleService,
 			JournalConverter journalConverter, JournalHelper journalHelper,
 			Localization localization, Portal portal,
-			PortletRequest portletRequest)
+			PortletRequest portletRequest,
+			ResourcePermissionService resourcePermissionService,
+			RoleLocalService roleLocalService)
 		throws Exception {
 
 		UploadException uploadException =
@@ -338,11 +347,20 @@ public class JournalArticleUtil {
 			int count = journalArticleService.getArticlesCountByArticleId(
 				article.getGroupId(), article.getArticleId());
 
-			if (!FeatureFlagManagerUtil.isEnabled("LPD-11228") || (count > 1) ||
-				!Objects.equals(
-					WorkflowConstants.STATUS_DRAFT, article.getStatus())) {
+			String inputPermissionsViewRole = ParamUtil.getString(
+				uploadPortletRequest, "inputPermissionsViewRole");
 
-				serviceContext.setModelPermissions(null);
+			if (FeatureFlagManagerUtil.isEnabled(
+					article.getCompanyId(), "LPD-11228") &&
+				(count == 1) && article.isDraft() &&
+				Validator.isNotNull(inputPermissionsViewRole) &&
+				JournalArticlePermission.contains(
+					PermissionThreadLocal.getPermissionChecker(), article,
+					ActionKeys.PERMISSIONS)) {
+
+				_setIndividualResourcePermissions(
+					article, serviceContext.getModelPermissions(),
+					resourcePermissionService, roleLocalService);
 			}
 
 			if (actionName.equals("/journal/update_article")) {
@@ -361,6 +379,36 @@ public class JournalArticleUtil {
 		}
 
 		return article;
+	}
+
+	private static void _setIndividualResourcePermissions(
+			JournalArticle journalArticle, ModelPermissions modelPermissions,
+			ResourcePermissionService resourcePermissionService,
+			RoleLocalService roleLocalService)
+		throws Exception {
+
+		resourcePermissionService.setIndividualResourcePermissions(
+			journalArticle.getGroupId(), journalArticle.getCompanyId(),
+			JournalArticle.class.getName(),
+			String.valueOf(journalArticle.getResourcePrimKey()),
+			HashMapBuilder.put(
+				() -> {
+					Role role = roleLocalService.getDefaultGroupRole(
+						journalArticle.getGroupId());
+
+					return role.getRoleId();
+				},
+				modelPermissions.getActionIds(
+					RoleConstants.PLACEHOLDER_DEFAULT_GROUP_ROLE)
+			).put(
+				() -> {
+					Role role = roleLocalService.getRole(
+						journalArticle.getCompanyId(), RoleConstants.GUEST);
+
+					return role.getRoleId();
+				},
+				modelPermissions.getActionIds(RoleConstants.GUEST)
+			).build());
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

@@ -1895,7 +1895,9 @@ public class JournalEditArticleDisplayContext {
 			((oldestArticle.getStatus() == WorkflowConstants.STATUS_DRAFT) &&
 			 (oldestArticle.getVersion() == _article.getVersion()))) {
 
-			return true;
+			return JournalArticlePermission.contains(
+				_themeDisplay.getPermissionChecker(), _article,
+				ActionKeys.PERMISSIONS);
 		}
 
 		return false;

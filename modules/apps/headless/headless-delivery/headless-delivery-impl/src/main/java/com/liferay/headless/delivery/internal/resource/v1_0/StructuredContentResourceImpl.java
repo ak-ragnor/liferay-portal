@@ -73,7 +73,9 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.Organization;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.search.BooleanClauseOccur;
 import com.liferay.portal.kernel.search.BooleanQuery;
 import com.liferay.portal.kernel.search.Document;
@@ -88,8 +90,11 @@ import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.LayoutService;
+import com.liferay.portal.kernel.service.ResourcePermissionService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.service.permission.ModelPermissions;
+import com.liferay.portal.kernel.service.permission.ModelPermissionsFactory;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.CalendarFactoryUtil;
 import com.liferay.portal.kernel.util.DateFormatFactoryUtil;
@@ -123,6 +128,7 @@ import com.liferay.portal.vulcan.dto.converter.DefaultDTOConverterContext;
 import com.liferay.portal.vulcan.pagination.Page;
 import com.liferay.portal.vulcan.pagination.Pagination;
 import com.liferay.portal.vulcan.permission.ModelPermissionsUtil;
+import com.liferay.portal.vulcan.permission.Permission;
 import com.liferay.portal.vulcan.util.ContentLanguageUtil;
 import com.liferay.portal.vulcan.util.LocalDateTimeUtil;
 import com.liferay.portal.vulcan.util.LocalizedMapUtil;
@@ -524,6 +530,8 @@ public class StructuredContentResourceImpl
 			structuredContent.getDatePublished(),
 			journalArticle.getDisplayDate(),
 			ZoneId.of(contextUser.getTimeZoneId()));
+
+		_setIndividualResourcePermissions(journalArticle, structuredContent);
 
 		return _toStructuredContent(
 			_journalArticleService.updateArticle(
@@ -932,10 +940,7 @@ public class StructuredContentResourceImpl
 			ModelPermissionsUtil.toModelPermissions(
 				contextCompany.getCompanyId(),
 				structuredContent.getPermissions(),
-				getPermissionCheckerResourceId(structuredContent.getId()),
-				getPermissionCheckerResourceName(structuredContent.getId()),
-				resourceActionLocalService, resourcePermissionLocalService,
-				roleLocalService)
+				JournalArticle.class.getName(), roleLocalService)
 		).build();
 
 		serviceContext.setAssetLinkEntryIds(assetLinkEntryIds);
@@ -1312,6 +1317,67 @@ public class StructuredContentResourceImpl
 		return titleMap.keySet();
 	}
 
+	private void _setIndividualResourcePermissions(
+			JournalArticle journalArticle, StructuredContent structuredContent)
+		throws Exception {
+
+		Map<Long, String[]> roleIdsToActionIds = new HashMap<>();
+
+		ModelPermissions modelPermissions = null;
+		StructuredContent.ViewableBy viewableBy =
+			structuredContent.getViewableBy();
+
+		if ((viewableBy == StructuredContent.ViewableBy.ANYONE) ||
+			(viewableBy == StructuredContent.ViewableBy.MEMBERS)) {
+
+			modelPermissions =
+				ModelPermissionsFactory.createWithDefaultPermissions(
+					JournalArticle.class.getName());
+
+			Role defaultGroupRole = roleLocalService.getDefaultGroupRole(
+				journalArticle.getGroupId());
+
+			roleIdsToActionIds.put(
+				defaultGroupRole.getRoleId(),
+				modelPermissions.getActionIds(
+					RoleConstants.PLACEHOLDER_DEFAULT_GROUP_ROLE));
+
+			if (viewableBy == StructuredContent.ViewableBy.ANYONE) {
+				Role guestRole = roleLocalService.getRole(
+					journalArticle.getCompanyId(), RoleConstants.GUEST);
+
+				roleIdsToActionIds.put(
+					guestRole.getRoleId(),
+					modelPermissions.getActionIds(RoleConstants.GUEST));
+			}
+		}
+		else if (ArrayUtil.isNotEmpty(structuredContent.getPermissions())) {
+			modelPermissions = ModelPermissionsUtil.toModelPermissions(
+				journalArticle.getCompanyId(),
+				structuredContent.getPermissions(),
+				JournalArticle.class.getName(), roleLocalService);
+
+			for (Permission permission : structuredContent.getPermissions()) {
+				Role role = roleLocalService.getRole(
+					journalArticle.getCompanyId(), permission.getRoleName());
+
+				roleIdsToActionIds.put(
+					role.getRoleId(),
+					modelPermissions.getActionIds(permission.getRoleName()));
+			}
+		}
+
+		if (roleIdsToActionIds.isEmpty()) {
+			return;
+		}
+
+		_resourcePermissionService.setIndividualResourcePermissions(
+			journalArticle.getGroupId(), journalArticle.getCompanyId(),
+			JournalArticle.class.getName(),
+			String.valueOf(journalArticle.getResourcePrimKey()),
+			roleIdsToActionIds);
+	}
+
 	private String _toFieldValue(Object fieldValue) {
 		DateFormat indexDateFormat = DateFormatFactoryUtil.getSimpleDateFormat(
 			PropsUtil.get(PropsKeys.INDEX_DATE_FORMAT_PATTERN));
@@ -1644,6 +1710,8 @@ public class StructuredContentResourceImpl
 		int[] expirationDateArray = _getExpirationDateArray(
 			structuredContent, journalArticle, neverExpire);
 
+		_setIndividualResourcePermissions(journalArticle, structuredContent);
+
 		return _toStructuredContent(
 			_journalArticleService.updateArticle(
 				journalArticle.getGroupId(), journalArticle.getFolderId(),
@@ -1816,6 +1884,9 @@ public class StructuredContentResourceImpl
 
 	@Reference
 	private RatingsEntryLocalService _ratingsEntryLocalService;
+
+	@Reference
+	private ResourcePermissionService _resourcePermissionService;
 
 	@Reference
 	private Sorts _sorts;
