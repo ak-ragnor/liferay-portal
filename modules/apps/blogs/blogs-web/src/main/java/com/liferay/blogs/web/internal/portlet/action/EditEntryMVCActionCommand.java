@@ -22,6 +22,7 @@ import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.blogs.service.BlogsEntryLocalService;
 import com.liferay.blogs.service.BlogsEntryService;
 import com.liferay.blogs.web.internal.helper.BlogsEntryImageSelectorHelper;
+import com.liferay.blogs.web.internal.security.permission.resource.BlogsEntryPermission;
 import com.liferay.bulk.selection.BulkSelection;
 import com.liferay.bulk.selection.BulkSelectionFactory;
 import com.liferay.document.library.kernel.exception.FileSizeException;
@@ -37,7 +38,9 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.TrashedModel;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.JSONPortletResponseUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseMVCActionCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
@@ -45,8 +48,12 @@ import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepository;
 import com.liferay.portal.kernel.sanitizer.SanitizerException;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.service.ResourcePermissionService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
+import com.liferay.portal.kernel.service.permission.ModelPermissions;
 import com.liferay.portal.kernel.servlet.MultiSessionMessages;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.servlet.taglib.ui.ImageSelector;
@@ -413,6 +420,33 @@ public class EditEntryMVCActionCommand extends BaseMVCActionCommand {
 					false)));
 	}
 
+	private void _setIndividualResourcePermissions(
+			BlogsEntry blogsEntry, ModelPermissions modelPermissions)
+		throws Exception {
+
+		_resourcePermissionService.setIndividualResourcePermissions(
+			blogsEntry.getGroupId(), blogsEntry.getCompanyId(),
+			BlogsEntry.class.getName(), String.valueOf(blogsEntry.getEntryId()),
+			HashMapBuilder.put(
+				() -> {
+					Role role = _roleLocalService.getDefaultGroupRole(
+						blogsEntry.getGroupId());
+
+					return role.getRoleId();
+				},
+				modelPermissions.getActionIds(
+					RoleConstants.PLACEHOLDER_DEFAULT_GROUP_ROLE)
+			).put(
+				() -> {
+					Role role = _roleLocalService.getRole(
+						blogsEntry.getCompanyId(), RoleConstants.GUEST);
+
+					return role.getRoleId();
+				},
+				modelPermissions.getActionIds(RoleConstants.GUEST)
+			).build());
+	}
+
 	private void _subscribe(ActionRequest actionRequest) throws Exception {
 		ThemeDisplay themeDisplay = (ThemeDisplay)actionRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
@@ -588,6 +622,18 @@ public class EditEntryMVCActionCommand extends BaseMVCActionCommand {
 
 			entry = _blogsEntryLocalService.getEntry(entryId);
 
+			if (entry.isDraft() &&
+				ParamUtil.getBoolean(actionRequest, "addEntryResources") &&
+				(serviceContext.getWorkflowAction() ==
+					WorkflowConstants.ACTION_PUBLISH) &&
+				BlogsEntryPermission.contains(
+					themeDisplay.getPermissionChecker(), entry,
+					ActionKeys.PERMISSIONS)) {
+
+				_setIndividualResourcePermissions(
+					entry, serviceContext.getModelPermissions());
+			}
+
 			content = _updateContent(entry, content, themeDisplay);
 
 			entry = _blogsEntryService.updateEntry(
@@ -651,6 +697,12 @@ public class EditEntryMVCActionCommand extends BaseMVCActionCommand {
 
 	@Reference
 	private PortletFileRepository _portletFileRepository;
+
+	@Reference
+	private ResourcePermissionService _resourcePermissionService;
+
+	@Reference
+	private RoleLocalService _roleLocalService;
 
 	@Reference
 	private TrashEntryService _trashEntryService;

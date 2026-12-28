@@ -1366,25 +1366,6 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 
 		if (status == WorkflowConstants.STATUS_APPROVED) {
 
-			// Resources
-
-			if ((oldStatus == WorkflowConstants.STATUS_DRAFT) &&
-				GetterUtil.getBoolean(
-					serviceContext.getAttribute("addEntryResources"))) {
-
-				if (serviceContext.isAddGroupPermissions() ||
-					serviceContext.isAddGuestPermissions()) {
-
-					addEntryResources(
-						entry, serviceContext.isAddGroupPermissions(),
-						serviceContext.isAddGuestPermissions());
-				}
-				else {
-					addEntryResources(
-						entry, serviceContext.getModelPermissions());
-				}
-			}
-
 			// Asset
 
 			_assetEntryLocalService.updateEntry(
