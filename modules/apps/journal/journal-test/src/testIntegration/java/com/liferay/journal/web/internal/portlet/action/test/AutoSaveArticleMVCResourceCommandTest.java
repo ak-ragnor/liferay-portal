@@ -12,6 +12,7 @@ import com.liferay.journal.constants.JournalPortletKeys;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.service.JournalArticleLocalService;
 import com.liferay.layout.test.util.LayoutTestUtil;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
@@ -27,18 +28,24 @@ import com.liferay.portal.kernel.portlet.LiferayPortletRequest;
 import com.liferay.portal.kernel.portlet.PortletConfigFactoryUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.portlet.MockLiferayResourceRequest;
 import com.liferay.portal.kernel.test.portlet.MockLiferayResourceResponse;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.JavaConstants;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -91,6 +98,8 @@ public class AutoSaveArticleMVCResourceCommandTest {
 
 	@Test
 	public void testServeResource() throws Exception {
+		_testServeResourceUpdateDraftArticleWithOwnerPermissions();
+
 		JSONObject jsonObject = _serveResource(
 			_getMockLiferayResourceRequest());
 
@@ -405,6 +414,59 @@ public class AutoSaveArticleMVCResourceCommandTest {
 				}));
 	}
 
+	private void _testServeResourceUpdateDraftArticleWithOwnerPermissions()
+		throws Exception {
+
+		try (SafeCloseable safeCloseable =
+				FeatureFlagTestUtil.setFeatureFlagsWithSafeCloseable(
+					true, "LPD-11228")) {
+
+			_serveResource(_getMockLiferayResourceRequest());
+
+			JournalArticle journalArticle =
+				_journalArticleLocalService.fetchArticleByUrlTitle(
+					_group.getGroupId(), "title");
+
+			Assert.assertTrue(_hasGuestViewPermission(journalArticle));
+
+			Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+			_resourcePermissionLocalService.setResourcePermissions(
+				journalArticle.getCompanyId(), JournalArticle.class.getName(),
+				ResourceConstants.SCOPE_INDIVIDUAL,
+				String.valueOf(journalArticle.getResourcePrimKey()),
+				role.getRoleId(),
+				new String[] {ActionKeys.UPDATE, ActionKeys.VIEW});
+
+			User user = UserTestUtil.addUser();
+
+			_userLocalService.addRoleUser(role.getRoleId(), user.getUserId());
+
+			MockLiferayResourceRequest mockLiferayResourceRequest =
+				_getMockLiferayResourceRequest(
+					journalArticle.getArticleId(),
+					journalArticle.getFriendlyURLMap());
+
+			mockLiferayResourceRequest.setParameter(
+				"inputPermissionsViewRole", RoleConstants.OWNER);
+
+			try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+					user, PermissionCheckerFactoryUtil.create(user))) {
+
+				JSONObject jsonObject = _serveResource(
+					mockLiferayResourceRequest);
+
+				Assert.assertTrue(jsonObject.getBoolean("success"));
+			}
+
+			Assert.assertTrue(_hasGuestViewPermission(journalArticle));
+
+			_serveResource(mockLiferayResourceRequest);
+
+			Assert.assertFalse(_hasGuestViewPermission(journalArticle));
+		}
+	}
+
 	@Inject
 	private CompanyLocalService _companyLocalService;
 
@@ -436,5 +498,8 @@ public class AutoSaveArticleMVCResourceCommandTest {
 
 	@Inject
 	private RoleLocalService _roleLocalService;
+
+	@Inject
+	private UserLocalService _userLocalService;
 
 }

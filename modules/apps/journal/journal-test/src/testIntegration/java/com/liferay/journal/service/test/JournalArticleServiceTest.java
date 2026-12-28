@@ -46,6 +46,7 @@ import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.ResourcePermission;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
@@ -64,9 +65,11 @@ import com.liferay.portal.kernel.service.PortalPreferencesLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.service.ServiceContextFactory;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
+import com.liferay.portal.kernel.service.permission.ModelPermissionsFactory;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -85,6 +88,7 @@ import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Time;
+import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -111,6 +115,8 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.function.ThrowingRunnable;
 import org.junit.runner.RunWith;
+
+import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
  * @author Juan Fernández
@@ -2134,6 +2140,7 @@ public class JournalArticleServiceTest {
 
 		Assert.assertEquals(1.2, _article.getVersion(), 0);
 
+		_testUpdateArticleWithPermissions();
 		_testUpdateArticleWithSmallImageFileEntryWithoutViewPermission();
 	}
 
@@ -2738,6 +2745,25 @@ public class JournalArticleServiceTest {
 		}
 	}
 
+	private Map<Long, Long> _getActionIdsMap(String name, long primKey)
+		throws Exception {
+
+		Map<Long, Long> actionIdsMap = new HashMap<>();
+
+		for (ResourcePermission resourcePermission :
+				_resourcePermissionLocalService.getResourcePermissions(
+					TestPropsValues.getCompanyId(), name,
+					ResourceConstants.SCOPE_INDIVIDUAL,
+					String.valueOf(primKey))) {
+
+			actionIdsMap.put(
+				resourcePermission.getRoleId(),
+				resourcePermission.getActionIds());
+		}
+
+		return actionIdsMap;
+	}
+
 	private void _removeJournalArticleRoleResourcePermission(
 			String roleName, List<JournalArticle> journalArticles,
 			String actionId)
@@ -2749,6 +2775,19 @@ public class JournalArticleServiceTest {
 				ResourceConstants.SCOPE_INDIVIDUAL,
 				String.valueOf(journalArticle.getResourcePrimKey()), actionId);
 		}
+	}
+
+	private void _setResourcePermissions(String roleName, String... actionIds)
+		throws Exception {
+
+		Role role = _roleLocalService.getRole(
+			TestPropsValues.getCompanyId(), roleName);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			TestPropsValues.getCompanyId(), JournalArticle.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(_article.getResourcePrimKey()), role.getRoleId(),
+			actionIds);
 	}
 
 	private void _testAddArticleDDMStructureWithoutUpdatePermission()
@@ -3070,6 +3109,73 @@ public class JournalArticleServiceTest {
 
 		Assert.assertEquals(
 			"Title", latestJournalArticle.getTitle(LocaleUtil.getDefault()));
+	}
+
+	private void _testUpdateArticleWithPermissions() throws Exception {
+		_testUpdateArticleWithPermissions(
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId());
+
+		serviceContext.setAddGroupPermissions(false);
+		serviceContext.setAddGuestPermissions(false);
+		serviceContext.setModelPermissions(
+			ModelPermissionsFactory.create(
+				new String[] {ActionKeys.VIEW}, new String[] {ActionKeys.VIEW},
+				JournalArticle.class.getName()));
+
+		_testUpdateArticleWithPermissions(serviceContext);
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setAttribute(
+			WebKeys.COMPANY_ID, TestPropsValues.getCompanyId());
+		mockHttpServletRequest.setAttribute(
+			WebKeys.USER_ID, TestPropsValues.getUserId());
+		mockHttpServletRequest.setRequestURI(StringPool.FORWARD_SLASH);
+
+		serviceContext = ServiceContextFactory.getInstance(
+			mockHttpServletRequest);
+
+		serviceContext.setScopeGroupId(_group.getGroupId());
+
+		_testUpdateArticleWithPermissions(serviceContext);
+	}
+
+	private void _testUpdateArticleWithPermissions(
+			ServiceContext serviceContext)
+		throws Exception {
+
+		_setResourcePermissions(RoleConstants.GUEST);
+		_setResourcePermissions(RoleConstants.OWNER, ActionKeys.VIEW);
+		_setResourcePermissions(RoleConstants.SITE_MEMBER);
+
+		User user = UserTestUtil.addUser();
+
+		_addRoleUser(
+			_article.getResourcePrimKey(), JournalArticle.class.getName(), user,
+			ActionKeys.UPDATE, ActionKeys.VIEW);
+
+		Map<Long, Long> actionIdsMap = _getActionIdsMap(
+			JournalArticle.class.getName(), _article.getResourcePrimKey());
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user, _permissionCheckerFactory.create(user))) {
+
+			_article = _journalArticleService.updateArticle(
+				user.getUserId(), _group.getGroupId(), _article.getFolderId(),
+				_article.getArticleId(), _article.getVersion(),
+				_article.getTitleMap(), _article.getDescriptionMap(),
+				_article.getContent(), _article.getLayoutUuid(),
+				serviceContext);
+		}
+
+		Assert.assertEquals(
+			actionIdsMap,
+			_getActionIdsMap(
+				JournalArticle.class.getName(), _article.getResourcePrimKey()));
 	}
 
 	private void _testUpdateArticleWithSmallImageFileEntryWithoutViewPermission()

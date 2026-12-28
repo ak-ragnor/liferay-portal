@@ -62,6 +62,7 @@ import com.liferay.headless.delivery.client.dto.v1_0.StructuredContent;
 import com.liferay.headless.delivery.client.dto.v1_0.StructuredContentLink;
 import com.liferay.headless.delivery.client.pagination.Page;
 import com.liferay.headless.delivery.client.pagination.Pagination;
+import com.liferay.headless.delivery.client.permission.Permission;
 import com.liferay.headless.delivery.client.problem.Problem;
 import com.liferay.headless.delivery.client.resource.v1_0.StructuredContentResource;
 import com.liferay.headless.delivery.dto.v1_0.util.DDMValueUtil;
@@ -97,6 +98,7 @@ import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
 import com.liferay.portal.kernel.service.LayoutLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserGroupRoleLocalServiceUtil;
@@ -153,6 +155,7 @@ import org.junit.ClassRule;
 import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.function.ThrowingRunnable;
 import org.junit.runner.RunWith;
 
 /**
@@ -644,6 +647,7 @@ public class StructuredContentResourceTest
 		_testPatchStructuredContentWithLocalizedContentFields();
 		_testPatchStructuredContentWithNestedContentFields();
 		_testPatchStructuredContentWithNewLocale();
+		_testPatchStructuredContentWithPermissions();
 		_testPatchStructuredContentWithRandomTitle();
 		_testPatchStructuredContentWithUnlocalizedContentFields();
 	}
@@ -817,6 +821,7 @@ public class StructuredContentResourceTest
 		_testPutStructuredContent(true);
 		_testPutStructuredContentWithComplexDDMStructure();
 		_testPutStructuredContentWithContentFieldName();
+		_testPutStructuredContentWithViewableBy();
 	}
 
 	@Override
@@ -1178,6 +1183,15 @@ public class StructuredContentResourceTest
 		}
 	}
 
+	private void _assertForbidden(ThrowingRunnable throwingRunnable) {
+		Problem.ProblemException problemException = Assert.assertThrows(
+			Problem.ProblemException.class, throwingRunnable);
+
+		Problem problem = problemException.getProblem();
+
+		Assert.assertEquals("FORBIDDEN", problem.getStatus());
+	}
+
 	private void _assertLocalizedValue(
 		Map<String, String> localizedValues, String value, String w3cLanguageId,
 		Set<String> w3cLanguageIds) {
@@ -1362,6 +1376,47 @@ public class StructuredContentResourceTest
 			getStructuredContentRenderedContentByDisplayPageDisplayPageKey(
 				journalArticle.getResourcePrimKey(),
 				layoutPageTemplateEntry.getLayoutPageTemplateEntryKey());
+	}
+
+	private StructuredContentResource
+			_getStructuredContentResourceWithUpdatePermission(long primKey)
+		throws Exception {
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			testCompany.getCompanyId(), JournalArticle.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL, String.valueOf(primKey),
+			role.getRoleId(),
+			new String[] {ActionKeys.UPDATE, ActionKeys.VIEW});
+
+		String password = RandomTestUtil.randomString();
+
+		User user = UserTestUtil.addUser(testCompany, password);
+
+		_userLocalService.addRoleUser(role.getRoleId(), user.getUserId());
+
+		return StructuredContentResource.builder(
+		).authentication(
+			user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
+	private boolean _hasViewPermission(long primKey, String roleName)
+		throws Exception {
+
+		Role role = _roleLocalService.getRole(
+			testCompany.getCompanyId(), roleName);
+
+		return _resourcePermissionLocalService.hasResourcePermission(
+			testCompany.getCompanyId(), JournalArticle.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL, String.valueOf(primKey),
+			role.getRoleId(), ActionKeys.VIEW);
 	}
 
 	private String _randomColor() {
@@ -3349,6 +3404,81 @@ public class StructuredContentResourceTest
 		_assertData(sortedContentFieldValues, englishData, "en-US");
 	}
 
+	private void _testPatchStructuredContentWithPermissions() throws Exception {
+		StructuredContent structuredContent = randomStructuredContent();
+
+		structuredContent.setViewableBy(StructuredContent.ViewableBy.MEMBERS);
+
+		StructuredContent postStructuredContent =
+			structuredContentResource.postSiteStructuredContent(
+				testGroup.getGroupId(), structuredContent);
+
+		Assert.assertFalse(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.GUEST));
+		Assert.assertTrue(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.SITE_MEMBER));
+
+		StructuredContentResource updateStructuredContentResource =
+			_getStructuredContentResourceWithUpdatePermission(
+				postStructuredContent.getId());
+
+		updateStructuredContentResource.patchStructuredContent(
+			postStructuredContent.getId(),
+			new StructuredContent() {
+				{
+					title = RandomTestUtil.randomString();
+				}
+			});
+
+		_assertForbidden(
+			() -> updateStructuredContentResource.patchStructuredContent(
+				postStructuredContent.getId(),
+				_toStructuredContent(RoleConstants.GUEST, ActionKeys.VIEW)));
+		_assertForbidden(
+			() -> updateStructuredContentResource.patchStructuredContent(
+				postStructuredContent.getId(),
+				_toStructuredContent(RoleConstants.SITE_MEMBER)));
+		_assertForbidden(
+			() -> updateStructuredContentResource.patchStructuredContent(
+				postStructuredContent.getId(),
+				new StructuredContent() {
+					{
+						viewableBy = ViewableBy.ANYONE;
+					}
+				}));
+
+		Assert.assertFalse(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.GUEST));
+		Assert.assertTrue(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.SITE_MEMBER));
+
+		structuredContentResource.patchStructuredContent(
+			postStructuredContent.getId(),
+			_toStructuredContent(RoleConstants.GUEST, ActionKeys.VIEW));
+
+		Assert.assertTrue(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.GUEST));
+		Assert.assertTrue(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.SITE_MEMBER));
+
+		structuredContentResource.patchStructuredContent(
+			postStructuredContent.getId(),
+			_toStructuredContent(RoleConstants.SITE_MEMBER));
+
+		Assert.assertTrue(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.GUEST));
+		Assert.assertFalse(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.SITE_MEMBER));
+	}
+
 	private void _testPatchStructuredContentWithRandomTitle() throws Exception {
 		StructuredContent structuredContent = randomStructuredContent();
 
@@ -4050,6 +4180,57 @@ public class StructuredContentResourceTest
 		Assert.assertEquals(randomString, contentFieldValue.getData());
 	}
 
+	private void _testPutStructuredContentWithViewableBy() throws Exception {
+		StructuredContent structuredContent = randomStructuredContent();
+
+		structuredContent.setViewableBy(StructuredContent.ViewableBy.OWNER);
+
+		StructuredContent postStructuredContent =
+			structuredContentResource.postSiteStructuredContent(
+				testGroup.getGroupId(), structuredContent);
+
+		StructuredContentResource updateStructuredContentResource =
+			_getStructuredContentResourceWithUpdatePermission(
+				postStructuredContent.getId());
+
+		updateStructuredContentResource.putStructuredContent(
+			postStructuredContent.getId(), structuredContent);
+
+		structuredContent.setViewableBy(StructuredContent.ViewableBy.ANYONE);
+
+		_assertForbidden(
+			() -> updateStructuredContentResource.putStructuredContent(
+				postStructuredContent.getId(), structuredContent));
+
+		Assert.assertFalse(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.GUEST));
+
+		structuredContentResource.putStructuredContent(
+			postStructuredContent.getId(), structuredContent);
+
+		Assert.assertTrue(
+			_hasViewPermission(
+				postStructuredContent.getId(), RoleConstants.GUEST));
+	}
+
+	private StructuredContent _toStructuredContent(
+		String permissionRoleName, String... permissionActionIds) {
+
+		return new StructuredContent() {
+			{
+				permissions = new Permission[] {
+					new Permission() {
+						{
+							actionIds = permissionActionIds;
+							roleName = permissionRoleName;
+						}
+					}
+				};
+			}
+		};
+	}
+
 	private JSONObject _waitForFinish(
 			String expectedExecuteStatus, boolean importTask,
 			JSONObject jsonObject)
@@ -4158,6 +4339,9 @@ public class StructuredContentResourceTest
 
 	@Inject
 	private Portal _portal;
+
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
 
 	@Inject
 	private RoleLocalService _roleLocalService;
