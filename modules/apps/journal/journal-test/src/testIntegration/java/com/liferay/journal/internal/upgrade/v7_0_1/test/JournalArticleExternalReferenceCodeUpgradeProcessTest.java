@@ -67,6 +67,7 @@ public class JournalArticleExternalReferenceCodeUpgradeProcessTest {
 	@TestInfo("LPD-123236")
 	public void testUpgrade() throws Exception {
 		_testUpgradeLiveGroup();
+		_testUpgradeStagingArticleId();
 		_testUpgradeStagingGroup();
 		_testUpgradeWithoutRemoteStaging();
 	}
@@ -201,6 +202,28 @@ public class JournalArticleExternalReferenceCodeUpgradeProcessTest {
 			journalArticle3);
 		_assertExternalReferenceCode(
 			journalArticle4.getExternalReferenceCode(), journalArticle4);
+	}
+
+	private void _testUpgradeStagingArticleId() throws Exception {
+		Group group = GroupTestUtil.addGroup();
+
+		_groupLocalService.enableStaging(group.getGroupId());
+
+		String externalReferenceCode = String.valueOf(
+			RandomTestUtil.nextLong());
+
+		JournalArticle journalArticle = _updateExternalReferenceCode(
+			externalReferenceCode,
+			JournalTestUtil.addArticle(
+				group.getGroupId(),
+				JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID));
+
+		_testReferences(
+			journalArticle.getArticleResourceUuid(), 0, externalReferenceCode,
+			group, null);
+
+		_assertExternalReferenceCode(
+			journalArticle.getArticleResourceUuid(), journalArticle);
 	}
 
 	private void _testUpgradeStagingGroup() throws Exception {
