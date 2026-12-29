@@ -10,7 +10,10 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.upgrade.UpgradeProcess;
+import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.util.Validator;
@@ -33,31 +36,41 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 	protected void doUpgrade() throws Exception {
 		Map<String, Map<String, String>> externalReferenceCodesMap =
 			new HashMap<>();
+		Map<Long, String> uuids = new HashMap<>();
 
 		try (PreparedStatement preparedStatement = connection.prepareStatement(
-				"select companyId, externalReferenceCode, groupId from " +
-					"Group_ where remoteStagingGroupCount > 0 or " +
-						"typeSettings like '%stagedRemotely=true%'");
+				StringBundler.concat(
+					"select Group_.companyId, Group_.externalReferenceCode, ",
+					"Group_.groupId from Group_ left join Group_ ParentGroup ",
+					"on ParentGroup.groupId = Group_.parentGroupId and ",
+					"Group_.classNameId = ? where ",
+					"Group_.remoteStagingGroupCount > 0 or ",
+					"Group_.typeSettings like '%stagedRemotely=true%' or ",
+					"ParentGroup.remoteStagingGroupCount > 0 or ",
+					"ParentGroup.typeSettings like '%stagedRemotely=true%'"))) {
 
-			ResultSet resultSet = preparedStatement.executeQuery()) {
+			preparedStatement.setLong(
+				1, PortalUtil.getClassNameId(Layout.class));
 
-			while (resultSet.next()) {
-				long groupId = resultSet.getLong("groupId");
+			try (ResultSet resultSet = preparedStatement.executeQuery()) {
+				while (resultSet.next()) {
+					long groupId = resultSet.getLong("groupId");
 
-				Map<String, String> externalReferenceCodes =
-					_upgradeJournalArticles(groupId);
+					Map<String, String> externalReferenceCodes =
+						_getExternalReferenceCodes(groupId, uuids);
 
-				if (externalReferenceCodes.isEmpty()) {
-					continue;
+					if (externalReferenceCodes.isEmpty()) {
+						continue;
+					}
+
+					externalReferenceCodesMap.put(
+						String.valueOf(groupId), externalReferenceCodes);
+					externalReferenceCodesMap.put(
+						_getKey(
+							resultSet.getLong("companyId"),
+							resultSet.getString("externalReferenceCode")),
+						externalReferenceCodes);
 				}
-
-				externalReferenceCodesMap.put(
-					String.valueOf(groupId), externalReferenceCodes);
-				externalReferenceCodesMap.put(
-					_getKey(
-						resultSet.getLong("companyId"),
-						resultSet.getString("externalReferenceCode")),
-					externalReferenceCodes);
 			}
 		}
 
@@ -67,6 +80,8 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 
 		_upgradePortletPreferenceValues(externalReferenceCodesMap);
 		_upgradeSiteNavigationMenuItems(externalReferenceCodesMap);
+
+		_upgradeJournalArticles(uuids);
 	}
 
 	private void _addBatch(Object[] values, PreparedStatement preparedStatement)
@@ -102,34 +117,13 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 		return articleIds;
 	}
 
-	private String _getKey(long companyId, String groupExternalReferenceCode) {
-		return companyId + StringPool.POUND + groupExternalReferenceCode;
-	}
-
-	private String _getNewExternalReferenceCode(
-		long companyId, String externalReferenceCode,
-		Map<String, Map<String, String>> externalReferenceCodesMap,
-		String groupExternalReferenceCode, long groupId) {
-
-		Map<String, String> externalReferenceCodes =
-			externalReferenceCodesMap.get(
-				Validator.isNotNull(groupExternalReferenceCode) ?
-					_getKey(companyId, groupExternalReferenceCode) :
-						String.valueOf(groupId));
-
-		if (externalReferenceCodes == null) {
-			return null;
-		}
-
-		return externalReferenceCodes.get(externalReferenceCode);
-	}
-
-	private Map<String, String> _upgradeJournalArticles(long groupId)
+	private Map<String, String> _getExternalReferenceCodes(
+			long groupId, Map<Long, String> uuids)
 		throws Exception {
 
 		Map<String, String> externalReferenceCodes = new HashMap<>();
 
-		try (PreparedStatement preparedStatement1 = connection.prepareStatement(
+		try (PreparedStatement preparedStatement = connection.prepareStatement(
 				StringBundler.concat(
 					"select JournalArticle.externalReferenceCode, ",
 					"JournalArticle.resourcePrimKey, ",
@@ -140,19 +134,13 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 					"JournalArticleResource.groupId = JournalArticle.groupId ",
 					"and JournalArticleResource.articleId = ",
 					"JournalArticle.articleId where JournalArticle.groupId = ",
-					"? order by JournalArticle.version"));
-			PreparedStatement preparedStatement2 =
-				AutoBatchPreparedStatementUtil.autoBatch(
-					connection,
-					"update JournalArticle set externalReferenceCode = ? " +
-						"where groupId = ? and resourcePrimKey = ?")) {
+					"? order by JournalArticle.version"))) {
 
-			preparedStatement1.setLong(1, groupId);
+			preparedStatement.setLong(1, groupId);
 
 			Set<String> articleIds = _getArticleIds(groupId);
-			Map<Long, String> uuids = new HashMap<>();
 
-			try (ResultSet resultSet = preparedStatement1.executeQuery()) {
+			try (ResultSet resultSet = preparedStatement.executeQuery()) {
 				while (resultSet.next()) {
 					String externalReferenceCode = resultSet.getString(
 						"externalReferenceCode");
@@ -181,19 +169,59 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 					uuids.put(resultSet.getLong("resourcePrimKey"), uuid);
 				}
 			}
-
-			for (Map.Entry<Long, String> entry : uuids.entrySet()) {
-				preparedStatement2.setString(1, entry.getValue());
-				preparedStatement2.setLong(2, groupId);
-				preparedStatement2.setLong(3, entry.getKey());
-
-				preparedStatement2.addBatch();
-			}
-
-			preparedStatement2.executeBatch();
 		}
 
 		return externalReferenceCodes;
+	}
+
+	private String _getKey(long companyId, String groupExternalReferenceCode) {
+		return companyId + StringPool.POUND + groupExternalReferenceCode;
+	}
+
+	private String _getNewExternalReferenceCode(
+		long companyId, String externalReferenceCode,
+		Map<String, Map<String, String>> externalReferenceCodesMap,
+		String groupExternalReferenceCode, long groupId) {
+
+		Map<String, String> externalReferenceCodes =
+			externalReferenceCodesMap.get(
+				Validator.isNotNull(groupExternalReferenceCode) ?
+					_getKey(companyId, groupExternalReferenceCode) :
+						String.valueOf(groupId));
+
+		if (externalReferenceCodes == null) {
+			return null;
+		}
+
+		return externalReferenceCodes.get(externalReferenceCode);
+	}
+
+	private void _upgradeJournalArticles(Map<Long, String> uuids)
+		throws Exception {
+
+		try (PreparedStatement preparedStatement =
+				AutoBatchPreparedStatementUtil.autoBatch(
+					connection,
+					StringBundler.concat(
+						"update JournalArticle set externalReferenceCode = ? ",
+						"where resourcePrimKey = ? and exists (select 1 from ",
+						"JournalArticleResource where ",
+						"JournalArticleResource.resourcePrimKey = ",
+						"JournalArticle.resourcePrimKey and ",
+						"JournalArticleResource.groupId = ",
+						"JournalArticle.groupId and ",
+						"JournalArticleResource.articleId = ",
+						"JournalArticle.articleId)"))) {
+
+			for (Map.Entry<Long, String> entry : uuids.entrySet()) {
+				preparedStatement.setString(1, entry.getValue());
+				preparedStatement.setLong(2, entry.getKey());
+
+				preparedStatement.addBatch();
+			}
+
+			preparedStatement.executeBatch();
+		}
 	}
 
 	private void _upgradePortletPreferenceValues(
@@ -206,8 +234,8 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 				"PortletPreferenceValue1.ctCollectionId, ",
 				"PortletPreferenceValue1.portletPreferenceValueId, ",
 				"PortletPreferenceValue1.smallValue as externalReferenceCode, ",
-				"PortletPreferenceValue2.smallValue as ",
-				"groupExternalReferenceCode, COALESCE(Layout.groupId, ",
+				"COALESCE(Group_.groupId, ScopeGroup.groupId, Layout.groupId, ",
+				"LayoutRevision.groupId, PortletItem.groupId, ",
 				"PortletPreferences.ownerId) as groupId from ",
 				"PortletPreferenceValue PortletPreferenceValue1 inner join ",
 				"PortletPreferences on ",
@@ -217,19 +245,43 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 				"PortletPreferenceValue2.portletPreferencesId = ",
 				"PortletPreferenceValue1.portletPreferencesId and ",
 				"PortletPreferenceValue2.name = 'groupExternalReferenceCode' ",
-				"and PortletPreferenceValue2.smallValue not in ",
-				"('NULL_ELEMENT', 'NULL_VALUE') left join Layout on ",
-				"Layout.plid = PortletPreferences.plid where ",
+				"left join PortletPreferenceValue PortletPreferenceValue3 on ",
+				"PortletPreferenceValue3.portletPreferencesId = ",
+				"PortletPreferenceValue1.portletPreferencesId and ",
+				"PortletPreferenceValue3.name = 'lfrScopeLayoutUuid' left ",
+				"join PortletPreferenceValue PortletPreferenceValue4 on ",
+				"PortletPreferenceValue4.portletPreferencesId = ",
+				"PortletPreferenceValue1.portletPreferencesId and ",
+				"PortletPreferenceValue4.name = 'lfrScopeType' left join ",
+				"Group_ on Group_.companyId = ",
+				"PortletPreferenceValue1.companyId and ",
+				"Group_.externalReferenceCode = ",
+				"PortletPreferenceValue2.smallValue left join Layout on ",
+				"Layout.plid = PortletPreferences.plid left join ",
+				"LayoutRevision on LayoutRevision.layoutRevisionId = ",
+				"PortletPreferences.plid left join PortletItem on ",
+				"PortletItem.portletItemId = PortletPreferences.ownerId and ",
+				"PortletPreferences.ownerType = ",
+				PortletKeys.PREFS_OWNER_TYPE_ARCHIVED,
+				" left join Layout ScopeLayout on ScopeLayout.groupId = ",
+				"COALESCE(Layout.groupId, LayoutRevision.groupId) and ",
+				"ScopeLayout.privateLayout = COALESCE(Layout.privateLayout, ",
+				"LayoutRevision.privateLayout) and ScopeLayout.uuid_ = ",
+				"PortletPreferenceValue3.smallValue left join Group_ ",
+				"ScopeGroup on ScopeGroup.classNameId = ",
+				PortalUtil.getClassNameId(Layout.class),
+				" and ScopeGroup.classPK = ScopeLayout.plid where ",
 				"PortletPreferenceValue1.name = ",
-				"'articleExternalReferenceCode'"),
+				"'articleExternalReferenceCode' and (Group_.groupId is not ",
+				"null or PortletPreferenceValue4.smallValue is null or ",
+				"PortletPreferenceValue4.smallValue != 'company')"),
 			"update PortletPreferenceValue set smallValue = ? where " +
 				"ctCollectionId = ? and portletPreferenceValueId = ?",
 			resultSet -> new Object[] {
 				_getNewExternalReferenceCode(
 					resultSet.getLong("companyId"),
 					resultSet.getString("externalReferenceCode"),
-					externalReferenceCodesMap,
-					resultSet.getString("groupExternalReferenceCode"),
+					externalReferenceCodesMap, null,
 					resultSet.getLong("groupId")),
 				resultSet.getLong("ctCollectionId"),
 				resultSet.getLong("portletPreferenceValueId")
