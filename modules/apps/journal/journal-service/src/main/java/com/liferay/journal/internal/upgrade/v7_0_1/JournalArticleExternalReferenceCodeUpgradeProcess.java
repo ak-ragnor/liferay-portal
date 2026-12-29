@@ -19,7 +19,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Mariano Álvaro Sáiz
@@ -81,6 +83,25 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 		preparedStatement.addBatch();
 	}
 
+	private Set<String> _getArticleIds(long groupId) throws Exception {
+		Set<String> articleIds = new HashSet<>();
+
+		try (PreparedStatement preparedStatement = connection.prepareStatement(
+				"select distinct articleId from JournalArticleResource where " +
+					"groupId = ?")) {
+
+			preparedStatement.setLong(1, groupId);
+
+			try (ResultSet resultSet = preparedStatement.executeQuery()) {
+				while (resultSet.next()) {
+					articleIds.add(resultSet.getString("articleId"));
+				}
+			}
+		}
+
+		return articleIds;
+	}
+
 	private String _getKey(long companyId, String groupExternalReferenceCode) {
 		return companyId + StringPool.POUND + groupExternalReferenceCode;
 	}
@@ -119,9 +140,7 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 					"JournalArticleResource.groupId = JournalArticle.groupId ",
 					"and JournalArticleResource.articleId = ",
 					"JournalArticle.articleId where JournalArticle.groupId = ",
-					"? and JournalArticle.externalReferenceCode in (select ",
-					"articleId from JournalArticleResource where groupId = ?) ",
-					"order by JournalArticle.version"));
+					"? order by JournalArticle.version"));
 			PreparedStatement preparedStatement2 =
 				AutoBatchPreparedStatementUtil.autoBatch(
 					connection,
@@ -129,20 +148,22 @@ public class JournalArticleExternalReferenceCodeUpgradeProcess
 						"where groupId = ? and resourcePrimKey = ?")) {
 
 			preparedStatement1.setLong(1, groupId);
-			preparedStatement1.setLong(2, groupId);
 
+			Set<String> articleIds = _getArticleIds(groupId);
 			Map<Long, String> uuids = new HashMap<>();
 
 			try (ResultSet resultSet = preparedStatement1.executeQuery()) {
 				while (resultSet.next()) {
-					String uuid = resultSet.getString("uuid_");
-
-					if (Validator.isNull(uuid)) {
-						continue;
-					}
-
 					String externalReferenceCode = resultSet.getString(
 						"externalReferenceCode");
+					String uuid = resultSet.getString("uuid_");
+
+					if (Validator.isNull(uuid) ||
+						(!articleIds.contains(externalReferenceCode) &&
+						 !Validator.isDigit(externalReferenceCode))) {
+
+						continue;
+					}
 
 					String previousUuid = externalReferenceCodes.put(
 						externalReferenceCode, uuid);
